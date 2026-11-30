@@ -11,9 +11,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -2216,3 +2218,52 @@ def test_digest_exit_code_gives_the_digest_result_in_status(
     assert run.returncode == 0, _output(run)
     digest = _status_feature(_status(harness), "digest")
     assert (digest["result"], digest["warnings"]) == (result, warnings)
+
+
+def test_settings_failure_after_a_good_run_replaces_the_status(harness):
+    assert harness.run("fetch_docker.sh").returncode == 0
+    assert _status(harness)["result"] == "ok"
+
+    result = harness.run("fetch_docker.sh", drop=("PASSWORD",))
+
+    assert result.returncode != 0, _output(result)
+    status = _status(harness)
+    assert status["result"] == "failed"
+    assert status["failed_step"] == "settings"
+
+
+def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
+    marker = harness.root / "digest-started"
+    (harness.app / "scripts" / "generate_digest.py").write_text(
+        "import pathlib, sys, time\n"
+        f"pathlib.Path({str(marker)!r}).touch()\n"
+        "time.sleep(2)\n"
+    )
+    env = {**harness.env, **_enable_healthcheck(harness)}
+    proc = subprocess.Popen(
+        ["bash", "fetch_docker.sh"],
+        cwd=harness.app,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 120
+        while not marker.exists():
+            assert proc.poll() is None, proc.communicate()
+            assert time.monotonic() < deadline, "the digest step did not start"
+            time.sleep(0.1)
+        # The signal goes to bash only. Bash runs the trap when the child exits.
+        proc.send_signal(signal.SIGTERM)
+        stdout, stderr = proc.communicate(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+    assert proc.returncode == 143, f"{stdout}\n{stderr}"
+    status = _status(harness)
+    assert status["result"] == "failed"
+    assert status["failed_step"] == "digest"
+    assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]

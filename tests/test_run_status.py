@@ -328,6 +328,17 @@ def test_write_error_removes_the_file_of_the_last_run(site, monkeypatch):
     assert list(site.iterdir()) == []
 
 
+def test_unexpected_error_removes_the_file_of_the_last_run_and_raises(site):
+    # Python reads a byte that is not UTF-8 on stdin as a lone surrogate, and
+    # the UTF-8 write then fails with an error that is not an OSError.
+    (site / "status.json").write_text('{"schema": 1}')
+
+    with pytest.raises(UnicodeEncodeError):
+        _run(["complete"], _event("-", "warning", "bad \udcff"))
+
+    assert list(site.iterdir()) == []
+
+
 def test_failed_remove_keeps_the_first_error_message(site, capsys, monkeypatch):
     def fail(*_args, **_kwargs):
         raise PermissionError(13, "Permission denied")
@@ -373,3 +384,13 @@ def test_no_secret_value_is_in_the_reason_of_an_incomplete_feature(site, monkeyp
     assert digest["state"] == "off"
     assert "SMTP_USERNAME" in digest["reason"]
     assert "SECRET-canary" not in json.dumps(status)
+
+
+def test_features_doc_lists_every_feature_in_settings_order():
+    doc = (PIPELINE.parent / "docs" / "features.md").read_text(encoding="utf-8")
+    line = next(
+        x for x in doc.splitlines() if x.startswith("- One row for each feature:")
+    )
+    listed = re.findall(r"`([a-z_]+)`", line.split(". ", 1)[0])
+
+    assert listed == list(settings.FEATURES)

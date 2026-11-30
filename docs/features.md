@@ -163,7 +163,7 @@ A manual run with `--dry-run` or `--force` sends no ping.
 
 The site has a **Status** tab (`status.html`). It shows how the last sync went, and which features are on. Use it to check a run without the container logs or Healthchecks.io.
 
-Each sync writes `status.json` to the site folder. A sync that stops also writes it, so the page shows a failed run too. If the sync cannot write the file, it removes the old file and logs "Status file write failed". The page then shows "No run data", not an older run. The page shows:
+Each sync writes `status.json` to the site folder. A sync that stops, or that `kill` or Ctrl-C stops, also writes it, so the page shows a failed run too. For a signal, the file comes when the current step ends. There are two exceptions. A container stop (`docker compose down`) does not signal the sync, so the page keeps the run before it. A sync that stops at the settings check before the site folder exists (for example a first `run-now` on a new volume) writes no file. If the sync cannot write the file, it removes the old file and logs "Status file write failed". The page then shows "No run data", not an older run. The page shows:
 
 - The result of the run (`ok`, `warning` or `failed`), its time, and the step that stopped a failed run.
 - One row for each feature: `digest`, `claude`, `community_notes`, `healthcheck`, `healthcheck_digest`, `menu` and `home_assistant`. A row has the on/off state, the reason, the result, and the warnings of the feature. The reason tells why a feature is off. For an on `claude` feature, it gives the login mode.

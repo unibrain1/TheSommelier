@@ -168,6 +168,7 @@ def _ignored(path: str) -> bool:
         "site/plan.json",
         "site/thisweek.json",
         "site/digest.html",
+        "site/status.json",
         "scripts/plan_config.py",
     ],
 )
@@ -186,6 +187,8 @@ def test_dockerignore_excludes(path):
         "requirements.txt",
         "nginx.conf",
         "site/index.html",
+        "site/status.html",
+        "site/status.css",
     ],
 )
 def test_dockerignore_keeps_what_the_container_runs(path):

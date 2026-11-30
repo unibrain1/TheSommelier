@@ -100,6 +100,23 @@ def test_a_render_error_shows_status_data_not_valid_and_logs_an_error():
     assert "showRenderError" not in _catch(fetch)
 
 
+def test_the_failed_step_row_shows_only_for_a_failed_step():
+    render = _function(_script(STATUS), "renderStatus")
+
+    assert (
+        "document.querySelectorAll('.failed-step-row').forEach(function(el) "
+        "{ el.hidden = !hasFailedStep; });"
+    ) in render
+
+
+def test_each_run_warning_is_written_as_text():
+    render = _function(_script(STATUS), "renderStatus")
+    loop = render[render.index("runWarnings.forEach(function(text) {") :]
+    loop = loop[: loop.index("});")]
+
+    assert "li.textContent = asText(text);" in loop
+
+
 def test_a_feature_entry_that_is_not_an_object_is_skipped():
     render = _function(_script(STATUS), "renderStatus")
     loop = render[render.index("data.features.forEach(function(f) {") :]

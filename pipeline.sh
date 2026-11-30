@@ -64,6 +64,12 @@ ping_on_failure() {
   fi
 }
 trap ping_on_failure EXIT
+# Without these traps, a signal runs the EXIT trap with $? = 0, so a sync
+# stopped by `kill` or Ctrl-C writes no status and sends no ping. Bash runs the
+# trap only when the current foreground step ends. `docker compose down`
+# signals only PID 1 (entrypoint.sh), so it does not reach this script.
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 # --- SETTINGS ---
 log "==> Checking settings..."
@@ -320,7 +326,7 @@ else
   warn_feature digest "Digest generation failed"
 fi
 
-# The warning goes into the success ping. It cannot go into the file that failed.
+# A failed status write shows only in the success ping, because status.json was not written.
 printf '%s' "${EVENTS}" | python3 scripts/run_status.py complete || warn "Status file write failed"
 
 log "==> Sync complete."

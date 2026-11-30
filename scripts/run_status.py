@@ -117,7 +117,10 @@ def _feature_entry(
 def build_status(
     events: list[Event], failed_step: str | None, run_time: datetime
 ) -> dict[str, Any]:
-    """Apply the result rules. failed_step is None for a complete run."""
+    """Apply the result rules. failed_step is None for a complete run.
+
+    The run result is the worst event result, or failed when a step failed.
+    """
     results = [e.result for e in events]
     if failed_step is not None:
         results.append("failed")
@@ -138,8 +141,8 @@ def build_status(
 def write_status(path: Path, status: dict[str, Any]) -> None:
     """Write the file through a temporary file in the same folder.
 
-    os.replace is atomic only in one file system, so the page never reads a
-    cut-off file.
+    The temporary file is in the same folder, so os.replace stays on one file
+    system and is atomic. The page never reads a cut-off file.
     """
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
     try:
@@ -208,6 +211,11 @@ def main(argv: list[str] | None = None, stdin: TextIO | None = None) -> int:
         )
         _remove_old_status(site)
         return 1
+    except Exception:
+        # An unexpected error is a bug, so the traceback stays. The old file
+        # must still go, or the page shows an earlier run as the last run.
+        _remove_old_status(site)
+        raise
     return 0
 
 
