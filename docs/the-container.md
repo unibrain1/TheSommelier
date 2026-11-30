@@ -19,16 +19,16 @@ The image is `ghcr.io/unibrain1/thesommelier`. It runs on amd64 and arm64.
 
 | Tag | Content |
 | --- | --- |
-| `4.1.0` | One exact release. It never changes. |
-| `4.1` | The latest patch release of 4.1. |
+| `4.2.0` | One exact release. It never changes. |
+| `4.2` | The latest patch release of 4.2. |
 | `latest` | The latest release. |
 | `edge` | The latest build of a push to the `main` branch or to a milestone branch, or of a manual run on a branch. It is not a release. |
 
-To keep a fixed version, use `4.1.0`. To get fixes, use `4.1`. Do not use `edge` in production.
+To keep a fixed version, use `4.2.0`. To get fixes, use `4.2`. Do not use `edge` in production.
 
 ### Which version runs
 
-The footer of the plan page, the pick list and the status page shows the version of the image. The same value is at `/version.json`, for example `{"version": "4.1.0"}`.
+The footer of the plan page, the pick list and the status page shows the version of the image. The same value is at `/version.json`, for example `{"version": "4.2.0"}`.
 
 | Value | Build |
 | --- | --- |
