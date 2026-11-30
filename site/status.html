@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Sommelier — Status</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.ico" type="image/x-icon">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="status.css">
+</head>
+<body class="status-page">
+
+<header>
+  <div class="header-brand">
+    <img src="logo.png" alt="The Sommelier" class="header-logo">
+    <div class="header-text">
+      <h1><em>The</em> Sommelier</h1>
+      <div class="header-tagline">Status of the last run.</div>
+    </div>
+  </div>
+</header>
+
+<main class="status-main">
+  <a href="index.html" class="back-link">&larr; Back to plan</a>
+
+  <p class="status-message" id="status-message" role="status">Loading...</p>
+
+  <div id="status-content" hidden>
+    <section class="status-section">
+      <h2>Last run</h2>
+      <dl class="run-summary">
+        <dt>Result</dt>
+        <dd><span class="status-badge" id="run-result"></span></dd>
+        <dt>Run time</dt>
+        <dd id="run-time"></dd>
+        <dt class="failed-step-row" hidden>Failed step</dt>
+        <dd class="failed-step-row" id="failed-step" hidden></dd>
+      </dl>
+    </section>
+
+    <section class="status-section">
+      <h2>Features</h2>
+      <div class="table-wrap">
+        <table class="feature-table">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>State</th>
+              <th>Reason</th>
+              <th>Result</th>
+              <th>Warnings</th>
+            </tr>
+          </thead>
+          <tbody id="feature-body">
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="status-section">
+      <h2>Run warnings</h2>
+      <ul class="warning-list" id="run-warnings"></ul>
+      <p class="status-empty" id="run-warnings-empty" hidden>No warnings.</p>
+    </section>
+  </div>
+</main>
+
+<footer>The Sommelier · Version <span id="app-version">unknown</span></footer>
+
+<script>
+// A fixed map gives the badge class, so no text from status.json reaches className.
+var RESULT_CLASS = {
+  'ok': 'status-ok',
+  'warning': 'status-warning',
+  'failed': 'status-failed',
+  'off': 'status-muted',
+  'not run': 'status-muted'
+};
+
+var WARNINGS_NOT_VALID = 'Warnings not valid';
+
+function resultClass(value) {
+  if (Object.prototype.hasOwnProperty.call(RESULT_CLASS, value)) return RESULT_CLASS[value];
+  return 'status-muted';
+}
+
+function asText(value) {
+  if (value === null || value === undefined) return '';
+  return String(value);
+}
+
+function setBadge(el, value) {
+  el.className = 'status-badge ' + resultClass(value);
+  el.textContent = asText(value);
+}
+
+// new Date(null) gives the epoch date, so a value that is not a string shows "unknown".
+function formatRunTime(value) {
+  if (typeof value !== 'string') return 'unknown';
+  var date = new Date(value);
+  if (isNaN(date.getTime())) return value;
+  return date.toLocaleString();
+}
+
+function warningList(warnings) {
+  var ul = document.createElement('ul');
+  ul.className = 'warning-list';
+  warnings.forEach(function(text) {
+    var li = document.createElement('li');
+    li.textContent = asText(text);
+    ul.appendChild(li);
+  });
+  return ul;
+}
+
+function showMessage(text) {
+  document.getElementById('status-content').hidden = true;
+  document.getElementById('status-message').textContent = text;
+}
+
+function showNoData() {
+  showMessage('No run data');
+}
+
+// A render error is a defect in status.json or in this page, so it is not "No run data".
+function showRenderError(e) {
+  showMessage('Status data not valid');
+  console.error('status.json: render failed', e);
+}
+
+function renderStatus(data) {
+  setBadge(document.getElementById('run-result'), data.result);
+  document.getElementById('run-time').textContent = formatRunTime(data.run_time);
+
+  var hasFailedStep = data.failed_step !== null && data.failed_step !== undefined && data.failed_step !== '';
+  document.querySelectorAll('.failed-step-row').forEach(function(el) { el.hidden = !hasFailedStep; });
+  document.getElementById('failed-step').textContent = hasFailedStep ? asText(data.failed_step) : '';
+
+  var body = document.getElementById('feature-body');
+  body.textContent = '';
+  data.features.forEach(function(f) {
+    if (!f || typeof f !== 'object') return;
+    var tr = document.createElement('tr');
+
+    var tdName = document.createElement('td');
+    tdName.className = 'feature-name';
+    tdName.textContent = asText(f.name);
+    tr.appendChild(tdName);
+
+    var tdState = document.createElement('td');
+    tdState.textContent = asText(f.state);
+    tr.appendChild(tdState);
+
+    var tdReason = document.createElement('td');
+    tdReason.className = 'feature-reason';
+    tdReason.textContent = asText(f.reason);
+    tr.appendChild(tdReason);
+
+    var tdResult = document.createElement('td');
+    var badge = document.createElement('span');
+    setBadge(badge, f.result);
+    tdResult.appendChild(badge);
+    tr.appendChild(tdResult);
+
+    var tdWarnings = document.createElement('td');
+    if (Array.isArray(f.warnings)) {
+      if (f.warnings.length) tdWarnings.appendChild(warningList(f.warnings));
+    } else if (f.warnings !== undefined) {
+      tdWarnings.className = 'status-empty';
+      tdWarnings.textContent = WARNINGS_NOT_VALID;
+    }
+    tr.appendChild(tdWarnings);
+
+    body.appendChild(tr);
+  });
+
+  var warningsValid = data.warnings === undefined || Array.isArray(data.warnings);
+  var runWarnings = Array.isArray(data.warnings) ? data.warnings : [];
+  var list = document.getElementById('run-warnings');
+  list.textContent = '';
+  runWarnings.forEach(function(text) {
+    var li = document.createElement('li');
+    li.textContent = asText(text);
+    list.appendChild(li);
+  });
+  list.hidden = runWarnings.length === 0;
+  var empty = document.getElementById('run-warnings-empty');
+  empty.textContent = warningsValid ? 'No warnings.' : WARNINGS_NOT_VALID;
+  empty.hidden = runWarnings.length !== 0;
+
+  document.getElementById('status-message').textContent = '';
+  document.getElementById('status-content').hidden = false;
+}
+
+// A missing or bad status.json shows "No run data" and a console warning, not an error.
+// The render has its own try, so a render error does not go to the fetch catch.
+fetch('status.json', { cache: 'no-store' }).then(function(r) {
+  if (!r.ok) { showNoData(); console.warn('status.json: HTTP ' + r.status); return; }
+  return r.json().then(function(data) {
+    if (!data || !Array.isArray(data.features)) {
+      showNoData();
+      console.warn('status.json: no features array');
+      return;
+    }
+    try {
+      renderStatus(data);
+    } catch (e) {
+      showRenderError(e);
+    }
+  });
+}).catch(function(e) { showNoData(); console.warn('status.json: ' + e); });
+
+// The version has its own fetch, so a missing version.json never stops the page.
+fetch('version.json').then(function(r) {
+  if (!r.ok) { console.warn('version.json: HTTP ' + r.status); return; }
+  return r.json().then(function(v) {
+    if (v && typeof v.version === 'string' && v.version) {
+      document.getElementById('app-version').textContent = v.version;
+    }
+  });
+}).catch(function(e) { console.warn('version.json: ' + e); });
+</script>
+</body>
+</html>

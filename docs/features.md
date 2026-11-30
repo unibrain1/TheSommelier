@@ -159,6 +159,32 @@ Where the digest send pings depends on `HEALTHCHECK_DIGEST_URL`:
 
 A manual run with `--dry-run` or `--force` sends no ping.
 
+## Status page
+
+The site has a **Status** tab (`status.html`). It shows how the last sync went, and which features are on. Use it to check a run without the container logs or Healthchecks.io.
+
+Each sync writes `status.json` to the site folder. A sync that stops also writes it, so the page shows a failed run too. If the sync cannot write the file, it removes the old file and logs "Status file write failed". The page then shows "No run data", not an older run. The page shows:
+
+- The result of the run (`ok`, `warning` or `failed`), its time, and the step that stopped a failed run.
+- One row for each feature: `digest`, `claude`, `community_notes`, `healthcheck`, `healthcheck_digest`, `menu` and `home_assistant`. A row has the on/off state, the reason, the result, and the warnings of the feature. The reason tells why a feature is off. For an on `claude` feature, it gives the login mode.
+- The list of all warnings of the run. A warning of a core step, such as the CellarTracker notes fetch, shows only in this list.
+
+The result of a feature is one of these values:
+
+| Result | Meaning |
+| --- | --- |
+| `ok` | The feature ran with no warning. |
+| `warning` | The feature ran, but a part of it failed. The run went on. |
+| `failed` | The run stopped in a step of the feature. For `menu`, a stop in the calendar fetch or the menu parse also counts. |
+| `off` | The feature is off. |
+| `not run` | The feature is on, but the sync did not run it. The run stopped before its step, or the feature does not run in the sync. |
+
+The status covers the sync only. The digest row shows the result of the digest files that the sync writes, not of the email send. When they are on, the two Healthchecks.io rows always show `not run`, because the sync pings after it writes the status. Healthchecks.io shows the ping state.
+
+The file holds no secret, URL or token. A reason names a setting, never its value. If `status.json` is missing, for example before the first sync, the page shows "No run data".
+
+The site has no login, so each visitor can see the status page. It shows which features are on, the Claude login mode, and the names of settings that are missing or not valid.
+
 ## Container health check
 
 Docker marks the container as unhealthy when the site stops responding or when the plan is old. `HEALTH_MAX_AGE_MINUTES` sets how many minutes old the plan may be. It is a plain value. The default is `600`.

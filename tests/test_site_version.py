@@ -6,7 +6,9 @@ from pathlib import Path
 import pytest
 
 REPO = Path(__file__).resolve().parent.parent
-PAGES = ("site/index.html", "site/picklist.html")
+PAGES = ("site/index.html", "site/picklist.html", "site/status.html")
+CATCH = ".catch(function(e) { console.warn('version.json: ' + e); });"
+NOT_OK = "if (!r.ok) { console.warn('version.json: HTTP ' + r.status); return; }"
 
 
 def _page(page: str) -> str:
@@ -16,8 +18,8 @@ def _page(page: str) -> str:
 def _version_fetch(text: str) -> str:
     """Return the statement that starts with fetch('version.json')."""
     start = text.index("fetch('version.json')")
-    end = text.index(".catch(function() {});", start)
-    return text[start : end + len(".catch(function() {});")]
+    end = text.index(CATCH, start)
+    return text[start : end + len(CATCH)]
 
 
 @pytest.mark.parametrize("page", PAGES)
@@ -33,7 +35,7 @@ def test_the_footer_comes_before_the_script_that_fills_it(page):
     text = _page(page)
 
     # A footer after the script can be missing when the fetch resolves. The
-    # empty catch then hides the error, and the footer keeps unknown.
+    # catch then only logs a warning, and the footer keeps unknown.
     assert text.index('id="app-version"') < text.index("<script>")
 
 
@@ -51,9 +53,10 @@ def test_the_page_sets_the_version_with_text_content_only(page):
 def test_a_missing_version_keeps_unknown_and_does_not_stop_the_page(page):
     text = _page(page)
     fetch = _version_fetch(text)
-    plan_load = text[text.index("Promise.all([") : text.index("]).then(")]
 
-    assert "if (!r.ok) return;" in fetch
+    assert NOT_OK in fetch
     assert "typeof v.version === 'string'" in fetch
-    assert fetch.endswith(".catch(function() {});")
-    assert "version.json" not in plan_load
+    assert fetch.endswith(CATCH)
+    if "Promise.all([" in text:
+        plan_load = text[text.index("Promise.all([") : text.index("]).then(")]
+        assert "version.json" not in plan_load

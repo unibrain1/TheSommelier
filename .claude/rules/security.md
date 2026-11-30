@@ -18,7 +18,7 @@ external services and publishes a static web page.
 | External data | `curl` calls in `pipeline.sh`, `scripts/fetch_community_notes.py` | Untrusted input from CellarTracker, Google Calendar and RSS |
 | Settings and secrets | `scripts/settings.py`, `scripts/healthcheck.py` | Secrets in logs and errors, the Healthchecks key in a URL |
 | LLM calls | `scripts/wine_utils.py` (`claude` CLI), `scripts/generate_notes.py`, `scripts/enrich_menu.py` | Prompt injection from menu text and wine notes |
-| Site | `site/index.html`, `site/picklist.html` | XSS from JSON data |
+| Site | `site/index.html`, `site/picklist.html`, `site/status.html` | XSS from JSON data |
 | Container | `Dockerfile`, `docker-compose.yml` | User, mounts, pinned versions |
 
 ## Secrets
