@@ -59,7 +59,7 @@ ping_on_failure() {
     # Before the ping, and with ||, so that a failed write still sends the ping.
     # The events go on stdin, not in argv. STEP is fixed text.
     printf '%s' "${EVENTS}" | python3 scripts/run_status.py failed "${STEP}" \
-      || log "WARNING: Status file write failed" >&2
+      || log "ERROR: Status file write failed" >&2
     python3 scripts/healthcheck.py fail "Pipeline failed at step: ${STEP}. Check container logs for details."
   fi
 }

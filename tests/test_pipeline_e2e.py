@@ -2161,7 +2161,7 @@ def test_failed_status_write_still_sends_the_fail_ping(harness):
     result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
 
     assert result.returncode != 0, _output(result)
-    assert "WARNING: Status file write failed" in result.stderr
+    assert "ERROR: Status file write failed" in result.stderr
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
 
 
@@ -2235,10 +2235,16 @@ def test_settings_failure_after_a_good_run_replaces_the_status(harness):
 
 def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
     marker = harness.root / "digest-started"
+    release = harness.root / "digest-release"
+    # The stub waits for the release file, not a fixed time, so that it still
+    # runs when the signal arrives on a slow runner.
     (harness.app / "scripts" / "generate_digest.py").write_text(
-        "import pathlib, sys, time\n"
+        "import pathlib, time\n"
         f"pathlib.Path({str(marker)!r}).touch()\n"
-        "time.sleep(2)\n"
+        "deadline = time.monotonic() + 60\n"
+        f"while not pathlib.Path({str(release)!r}).exists():\n"
+        "    assert time.monotonic() < deadline, 'no release file'\n"
+        "    time.sleep(0.05)\n"
     )
     env = {**harness.env, **_enable_healthcheck(harness)}
     proc = subprocess.Popen(
@@ -2257,6 +2263,7 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
             time.sleep(0.1)
         # The signal goes to bash only. Bash runs the trap when the child exits.
         proc.send_signal(signal.SIGTERM)
+        release.touch()
         stdout, stderr = proc.communicate(timeout=60)
     finally:
         if proc.poll() is None:
