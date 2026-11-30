@@ -58,7 +58,7 @@ def test_nginx_serves_json_files_as_json():
 
 
 def _run_today(path: Path, menu_url: str | None) -> subprocess.CompletedProcess:
-    env = {"PATH": os.environ["PATH"]}
+    env = {"PATH": os.environ["PATH"], "TZ": os.environ["TZ"]}
     if menu_url is not None:
         env["GOOGLE_CALENDAR_ICS_URL"] = menu_url
     return subprocess.run(
