@@ -11,9 +11,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import date
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -526,6 +528,11 @@ def test_degraded_run_success_ping_counts_and_lists_warnings(harness):
     assert any(s.startswith("- WARNING: digest is off.") for s in listed), body
     assert "- WARNING: Note generation failed — new weeks have no note" in lines
     assert "Pipeline completed successfully." in body
+    claude = _status_feature(_status(harness), "claude")
+    assert claude["result"] == "warning"
+    assert (
+        "WARNING: Note generation failed — new weeks have no note" in claude["warnings"]
+    )
     for secret in (KEY_CANARY, "key-canary-9d2c", FAKE_PASSWORD):
         assert secret not in body
 
@@ -605,6 +612,13 @@ def test_clean_community_feed_adds_no_warning_to_the_success_ping(harness):
     _, listed = _community_ping(harness)
 
     assert not [line for line in listed if "Community notes" in line]
+    assert _status_feature(_status(harness), "community_notes") == {
+        "name": "community_notes",
+        "state": "on",
+        "reason": "",
+        "result": "ok",
+        "warnings": [],
+    }
 
 
 def test_community_feed_that_is_html_is_listed_in_the_success_ping(harness):
@@ -630,6 +644,9 @@ def test_community_feed_with_a_skipped_item_is_listed_in_the_success_ping(harnes
 
     assert "WARNING: 1 RSS items skipped" in result.stderr
     assert COMMUNITY_INCOMPLETE in listed
+    community = _status_feature(_status(harness), "community_notes")
+    assert community["result"] == "warning"
+    assert community["warnings"] == [COMMUNITY_INCOMPLETE.removeprefix("- ")]
     cache = json.loads(
         (Path(harness.env["DATA_DIR"]) / "community_notes.json").read_text()
     )
@@ -1240,6 +1257,10 @@ def test_plan_failure_names_the_plan_step(harness):
     assert "Plan generation failed" in result.stdout
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
     assert "Pipeline failed at step: plan." in harness.server.posts[0][1]
+    status = _status(harness)
+    assert status["failed_step"] == "plan"
+    # The menu fetch and parse are done, but the menu has no pairing.
+    assert _status_feature(status, "menu")["result"] == "not run"
 
 
 def _stub_claude(root: Path) -> str:
@@ -1303,6 +1324,8 @@ def test_complete_notes_add_no_note_warning(harness):
     assert count == len(listed) == 1, body
     assert listed[0].startswith("- WARNING: HEALTHCHECK_URL uses http."), body
     assert "key-canary-9d2c" not in body
+    claude = _status_feature(_status(harness), "claude")
+    assert (claude["result"], claude["warnings"]) == ("ok", [])
 
 
 def test_second_run_reuses_every_note_with_no_claude_call(harness):
@@ -1534,6 +1557,12 @@ def test_failed_menu_enrichment_is_listed_in_the_success_ping(harness):
         "- WARNING: Menu enrichment failed — some or all meals use keyword matching only"
         in listed
     )
+    claude = _status_feature(_status(harness), "claude")
+    assert claude["result"] == "warning"
+    assert (
+        "WARNING: Menu enrichment failed — some or all meals use keyword matching only"
+        in claude["warnings"]
+    )
 
 
 def test_incomplete_menu_enrichment_is_listed_in_the_success_ping(harness):
@@ -1559,6 +1588,11 @@ def test_incomplete_menu_enrichment_is_listed_in_the_success_ping(harness):
         "- WARNING: Menu enrichment incomplete — some meals use keyword matching only"
         in listed
     )
+    claude = _status_feature(_status(harness), "claude")
+    assert claude["result"] == "warning"
+    assert claude["warnings"] == [
+        "WARNING: Menu enrichment incomplete — some meals use keyword matching only"
+    ]
     assert not any("Menu enrichment failed" in line for line in listed)
 
 
@@ -1582,17 +1616,26 @@ def test_claude_on_without_cli_lists_both_skip_warnings(harness):
     assert "- WARNING: Skipping menu enrichment — claude CLI not available" in lines
     for secret in (KEY_CANARY, "key-canary-9d2c", FAKE_PASSWORD):
         assert secret not in body
+    claude = _status_feature(_status(harness), "claude")
+    assert claude["result"] == "warning"
+    assert claude["warnings"] == [
+        "WARNING: Skipping note generation — claude CLI not available",
+        "WARNING: Skipping menu enrichment — claude CLI not available",
+    ]
 
 
 @pytest.mark.parametrize(
-    ("step", "script"),
+    ("step", "script", "menu_result"),
     [
-        ("parse", "parse_inventory.py"),
-        ("compare", "compare.py"),
-        ("pairing", "pairing.py"),
+        ("parse", "parse_inventory.py", "not run"),
+        ("parse", "parse_menu.py", "failed"),
+        ("compare", "compare.py", "not run"),
+        ("pairing", "pairing.py", "failed"),
     ],
 )
-def test_failed_step_names_the_step_in_the_fail_ping(harness, step, script):
+def test_failed_step_names_the_step_in_the_fail_ping(
+    harness, step, script, menu_result
+):
     (harness.app / "scripts" / script).write_text("raise SystemExit(1)\n")
 
     result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
@@ -1603,6 +1646,9 @@ def test_failed_step_names_the_step_in_the_fail_ping(harness, step, script):
     assert f"Pipeline failed at step: {step}." in body
     for secret in (KEY_CANARY, FAKE_PASSWORD, ICS_URL):
         assert secret not in body
+    status = _status(harness)
+    assert status["failed_step"] == step
+    assert _status_feature(status, "menu")["result"] == menu_result
 
 
 @pytest.mark.parametrize(
@@ -1708,6 +1754,8 @@ def test_ha_enabled_makes_thisweek_and_today(harness):
     assert json.loads((site / "thisweek.json").read_text()) == json.loads(expected_week)
     today = json.loads((site / "today.json").read_text())
     assert today["date"] == date.today().isoformat()
+    ha = _status_feature(_status(harness), "home_assistant")
+    assert (ha["result"], ha["warnings"]) == ("ok", [])
 
 
 def test_readme_sensor_attributes_exist_in_the_json(harness):
@@ -1781,6 +1829,11 @@ def test_ha_failed_script_removes_its_file_and_run_goes_on(harness):
     # The other file and the rest of the run are not affected.
     assert json.loads((site / "today.json").read_text())
     assert "Sync complete" in result.stdout
+    ha = _status_feature(_status(harness), "home_assistant")
+    assert ha["result"] == "warning"
+    assert ha["warnings"] == [
+        "WARNING: thisweek.py failed (exit 1) — removed thisweek.json"
+    ]
 
 
 def test_ha_files_are_readable_by_the_web_server(harness):
@@ -1797,6 +1850,7 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     site.mkdir(parents=True)
     (site / ".thisweek.json.AbC123").write_text('{"na')
     (site / ".today.json.XyZ789").write_text("")
+    (site / ".status.json.Qw3rty").write_text('{"sch')
 
     result = harness.run("fetch_docker.sh")
 
@@ -1952,6 +2006,7 @@ def test_pipeline_menu_off_digest_is_nothing_to_send(harness):
 
     digest = json.loads((site / "digest.json").read_text())
     assert digest["date"] == send_digest._today_local()
+    assert _status_feature(_status(harness), "digest")["result"] == "ok"
 
     # The sync wrote this digest.json, so the scheduled send must not see a
     # stale digest.
@@ -2015,3 +2070,208 @@ def test_every_curl_in_pipeline_has_timeouts():
     assert len(calls) == 2, calls
     for line in calls:
         assert '"${CURL_TIMEOUTS[@]}"' in line, line
+
+
+# --- Status file (status.json for status.html) -------------------------------
+
+
+def _status(harness: Harness) -> dict:
+    return json.loads((Path(harness.env["SITE_DIR"]) / "status.json").read_text())
+
+
+def _status_feature(status: dict, name: str) -> dict:
+    return next(f for f in status["features"] if f["name"] == name)
+
+
+def test_complete_run_writes_status_with_menu_ok(harness):
+    result = harness.run("fetch_docker.sh")
+
+    assert result.returncode == 0, _output(result)
+    status = _status(harness)
+    assert status["result"] == "ok"
+    assert status["failed_step"] is None
+    assert status["warnings"] == []
+    assert _status_feature(status, "menu") == {
+        "name": "menu",
+        "state": "on",
+        "reason": "",
+        "result": "ok",
+        "warnings": [],
+    }
+    assert _status_feature(status, "digest")["result"] == "off"
+    site = Path(harness.env["SITE_DIR"])
+    assert (site / "status.json").stat().st_mode & 0o777 == 0o644
+    assert not list(site.glob(".status.json.*"))
+
+
+def test_run_with_menu_off_gives_menu_off_in_status(harness):
+    result = harness.run("fetch_docker.sh", drop=MENU_OFF)
+
+    assert result.returncode == 0, _output(result)
+    menu = _status_feature(_status(harness), "menu")
+    assert menu["state"] == "off"
+    assert menu["reason"] == "not configured"
+    assert menu["result"] == "off"
+
+
+def test_community_feed_that_is_html_gives_a_community_warning_in_status(harness):
+    _community_ping(
+        harness, "<!DOCTYPE html><html><body>Please log in&nbsp;<br></body></html>"
+    )
+
+    status = _status(harness)
+    warning = COMMUNITY_FAILED.removeprefix("- ")
+    community = _status_feature(status, "community_notes")
+    assert community["result"] == "warning"
+    assert community["warnings"] == [warning]
+    assert warning in status["warnings"]
+    assert status["result"] == "warning"
+    assert "Please log in" not in json.dumps(status)
+
+
+def test_failed_inventory_fetch_gives_a_failed_status_and_still_pings(harness):
+    (harness.fixtures / "inventory.tsv").unlink()
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode != 0, _output(result)
+    status = _status(harness)
+    assert status["result"] == "failed"
+    assert status["failed_step"] == "fetch"
+    assert _status_feature(status, "menu")["result"] == "not run"
+    assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
+
+
+def test_failed_calendar_fetch_gives_menu_failed_in_status(harness):
+    (harness.fixtures / "menu.ics").unlink()
+
+    result = harness.run("fetch_docker.sh")
+
+    assert result.returncode != 0, _output(result)
+    status = _status(harness)
+    assert status["result"] == "failed"
+    assert status["failed_step"] == "fetch"
+    assert _status_feature(status, "menu")["result"] == "failed"
+
+
+def test_failed_status_write_still_sends_the_fail_ping(harness):
+    (harness.fixtures / "inventory.tsv").unlink()
+    (harness.app / "scripts" / "run_status.py").write_text("raise SystemExit(1)\n")
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode != 0, _output(result)
+    assert "ERROR: Status file write failed" in result.stderr
+    assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
+
+
+def test_failed_status_write_is_listed_in_the_success_ping(harness):
+    (harness.app / "scripts" / "run_status.py").write_text("raise SystemExit(1)\n")
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    _, listed = _warning_lines(harness.server.posts[-1][1])
+    assert "- WARNING: Status file write failed" in listed
+
+
+def test_status_holds_no_secret_value_of_the_run(harness):
+    secrets = {
+        **_enable_healthcheck(harness),
+        "CT_COMMUNITY_NOTES_RSS": f"{harness.server.base_url}/rss",
+        "CLAUDE_CODE_OAUTH_TOKEN": "key-canary-9d2c",
+        "SMTP_USERNAME": "smtp-user-canary@example.test",
+        "SMTP_PASSWORD": "smtp-pw-canary",
+        "DIGEST_RECIPIENTS": "rcpt-canary@example.test",
+        "HEALTHCHECK_DIGEST_URL": f"{harness.server.base_url}/{KEY_CANARY}/digest",
+    }
+
+    result = harness.run("fetch_docker.sh", extra=secrets)
+
+    assert result.returncode == 0, _output(result)
+    text = (Path(harness.env["SITE_DIR"]) / "status.json").read_text()
+    for value in (*secrets.values(), FAKE_USER, FAKE_PASSWORD, ICS_URL, KEY_CANARY):
+        assert value not in text
+    assert harness.server.base_url not in text
+
+
+@pytest.mark.parametrize(
+    ("rc", "result", "warnings"),
+    [
+        (0, "ok", []),
+        (2, "ok", []),
+        (1, "warning", ["WARNING: Digest generation failed"]),
+    ],
+)
+def test_digest_exit_code_gives_the_digest_result_in_status(
+    harness, rc, result, warnings
+):
+    script = harness.app / "scripts" / "generate_digest.py"
+    script.write_text(f"raise SystemExit({rc})\n")
+    digest_env = {
+        "SMTP_USERNAME": "sender@example.test",
+        "SMTP_PASSWORD": "smtp-pw-canary",
+        "DIGEST_RECIPIENTS": "a@example.test",
+    }
+
+    run = harness.run("fetch_docker.sh", extra=digest_env)
+
+    assert run.returncode == 0, _output(run)
+    digest = _status_feature(_status(harness), "digest")
+    assert (digest["result"], digest["warnings"]) == (result, warnings)
+
+
+def test_settings_failure_after_a_good_run_replaces_the_status(harness):
+    assert harness.run("fetch_docker.sh").returncode == 0
+    assert _status(harness)["result"] == "ok"
+
+    result = harness.run("fetch_docker.sh", drop=("PASSWORD",))
+
+    assert result.returncode != 0, _output(result)
+    status = _status(harness)
+    assert status["result"] == "failed"
+    assert status["failed_step"] == "settings"
+
+
+def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
+    marker = harness.root / "digest-started"
+    release = harness.root / "digest-release"
+    # The stub waits for the release file, not a fixed time, so that it still
+    # runs when the signal arrives on a slow runner.
+    (harness.app / "scripts" / "generate_digest.py").write_text(
+        "import pathlib, time\n"
+        f"pathlib.Path({str(marker)!r}).touch()\n"
+        "deadline = time.monotonic() + 60\n"
+        f"while not pathlib.Path({str(release)!r}).exists():\n"
+        "    assert time.monotonic() < deadline, 'no release file'\n"
+        "    time.sleep(0.05)\n"
+    )
+    env = {**harness.env, **_enable_healthcheck(harness)}
+    proc = subprocess.Popen(
+        ["bash", "fetch_docker.sh"],
+        cwd=harness.app,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 120
+        while not marker.exists():
+            assert proc.poll() is None, proc.communicate()
+            assert time.monotonic() < deadline, "the digest step did not start"
+            time.sleep(0.1)
+        # The signal goes to bash only. Bash runs the trap when the child exits.
+        proc.send_signal(signal.SIGTERM)
+        release.touch()
+        stdout, stderr = proc.communicate(timeout=60)
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.communicate()
+
+    assert proc.returncode == 143, f"{stdout}\n{stderr}"
+    status = _status(harness)
+    assert status["result"] == "failed"
+    assert status["failed_step"] == "digest"
+    assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]

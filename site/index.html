@@ -36,6 +36,7 @@
   <button class="year-tab" onclick="switchYear('cal', this)">Monthly Calendar</button>
   <button class="year-tab" onclick="switchYear('changes', this)">What Changed</button>
   <a href="picklist.html" class="year-tab" style="text-decoration:none">Pick List</a>
+  <a href="status.html" class="year-tab" style="text-decoration:none">Status</a>
 </div>
 
 <div class="controls" id="filter-bar">
@@ -522,13 +523,13 @@ Promise.all([
 
 // The version is not in the Promise.all above, so a missing version.json never stops the page.
 fetch('version.json').then(function(r) {
-  if (!r.ok) return;
+  if (!r.ok) { console.warn('version.json: HTTP ' + r.status); return; }
   return r.json().then(function(v) {
     if (v && typeof v.version === 'string' && v.version) {
       document.getElementById('app-version').textContent = v.version;
     }
   });
-}).catch(function() {});
+}).catch(function(e) { console.warn('version.json: ' + e); });
 </script>
 </body>
 </html>

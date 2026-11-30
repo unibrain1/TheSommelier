@@ -13,7 +13,8 @@ Each sync runs these steps:
 5. Publish the complete plan to the site.
 6. If Home Assistant is on (`HA_ENABLED=true`), write `thisweek.json` and `today.json` for its sensors. If it is off, remove them.
 7. Write the morning digest files. The digest email goes out on its own schedule (`DIGEST_SEND_SCHEDULE`), if the digest feature is on.
-8. If `HEALTHCHECK_URL` is set, ping Healthchecks.io. The success ping shows the warning count. The fail ping names the step that stopped the sync.
+8. Write `status.json` for the [status page](features.md#status-page). A sync that stops also writes it, before the fail ping, if the site folder exists.
+9. If `HEALTHCHECK_URL` is set, ping Healthchecks.io. The success ping shows the warning count. The fail ping names the step that stopped the sync.
 
 The sync builds the schedule again from scratch each time. CellarTracker is the source of all wine data. Claude writes the tasting notes for new or changed weeks. The sync keeps the note of a week while the wine and its urgent, evolution and occasion marks stay the same. A new score, window, CellarTracker note or community note does not change a kept note. The rules do the rest, so the same cellar on the same day gives the same plan, apart from the Claude notes.
 

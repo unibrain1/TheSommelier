@@ -49,6 +49,7 @@ site/thisweek.json
 site/today.json
 site/digest.html
 site/digest.json
+site/status.json
 
 # Editor files
 *.code-workspace

@@ -10,13 +10,40 @@ log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
 # A string, not an array: bash 3.2 (macOS) fails on an empty array under set -u.
 WARNINGS=0
 WARNING_TEXT=""
+# The events for status.json (scripts/run_status.py), one line each:
+# <feature> TAB <ok|warning|failed> TAB <text>. The feature "-" is a run-level
+# warning. Each text is fixed in this script or is a settings check line,
+# which holds no value (settings.check_lines). So no secret goes into the file.
+EVENTS=""
+mark() {
+  EVENTS+="$1"$'\t'"$2"$'\t'"${3:-}"$'\n'
+}
+# $1 = text, $2 = an optional feature. run_status.py puts each warning in the
+# run-level list, and a feature warning also in the row of the feature.
 add_warning() {
   WARNINGS=$((WARNINGS + 1))
   WARNING_TEXT+=$'\n'"- $1"
+  mark "${2:--}" warning "$1"
 }
 warn() {
   add_warning "WARNING: $*"
   log "WARNING: $*"
+}
+# $1 = feature.
+warn_feature() {
+  local feature=$1
+  shift
+  add_warning "WARNING: $*" "${feature}"
+  log "WARNING: $*"
+}
+# The result of a step that exits 0, 3 (partial) or other (failed), and goes on.
+# $1 = feature, $2 = exit code, $3 = text for exit 3, $4 = text for the others.
+step_result() {
+  case $2 in
+    0) mark "$1" ok ;;
+    3) warn_feature "$1" "$3" ;;
+    *) warn_feature "$1" "$4" ;;
+  esac
 }
 
 # The fail ping names the step. Each name is fixed text, so no secret goes
@@ -29,10 +56,20 @@ STEP="settings"
 ping_on_failure() {
   local rc=$?
   if [[ ${rc} -ne 0 ]]; then
+    # Before the ping, and with ||, so that a failed write still sends the ping.
+    # The events go on stdin, not in argv. STEP is fixed text.
+    printf '%s' "${EVENTS}" | python3 scripts/run_status.py failed "${STEP}" \
+      || log "ERROR: Status file write failed" >&2
     python3 scripts/healthcheck.py fail "Pipeline failed at step: ${STEP}. Check container logs for details."
   fi
 }
 trap ping_on_failure EXIT
+# Without these traps, a signal runs the EXIT trap with $? = 0, so a sync
+# stopped by `kill` or Ctrl-C writes no status and sends no ping. Bash runs the
+# trap only when the current foreground step ends. `docker compose down`
+# signals only PID 1 (entrypoint.sh), so it does not reach this script.
+trap 'exit 143' TERM
+trap 'exit 130' INT
 
 # --- SETTINGS ---
 log "==> Checking settings..."
@@ -53,8 +90,8 @@ done <<< "${SETTINGS_ERR}"
 DATA_DIR=$(python3 scripts/settings.py get data_dir)
 SITE_DIR=$(python3 scripts/settings.py get site_dir)
 mkdir -p "${DATA_DIR}" "${SITE_DIR}"
-# A run that was killed in publish_ha_json leaves its temporary file here.
-rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.*
+# A run that was killed in publish_ha_json or run_status.py leaves a temporary file here.
+rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.*
 
 # --- FETCH (scripted) ---
 CURL_TIMEOUTS=(--connect-timeout 15 --max-time 300)
@@ -122,7 +159,7 @@ wait $PID_NOTES || warn "CellarTracker notes fetch failed — continuing without
 wait $PID_FOOD || warn "CellarTracker food tags fetch failed — continuing without food tags"
 wait $PID_CONSUMED || warn "CellarTracker consumed fetch failed — continuing without consumed data"
 if [[ ${MENU_ON} -eq 1 ]]; then
-  wait "$PID_CAL" || { log "ERROR: Google Calendar fetch failed — check GOOGLE_CALENDAR_ICS_URL"; exit 1; }
+  wait "$PID_CAL" || { mark menu failed; log "ERROR: Google Calendar fetch failed — check GOOGLE_CALENDAR_ICS_URL"; exit 1; }
 fi
 
 LINES=$(wc -l < "${DATA_DIR}/inventory.tsv" | tr -d ' ')
@@ -146,7 +183,7 @@ fi
 
 wait $PID_INV || { log "ERROR: Inventory parse failed"; exit 1; }
 if [[ ${MENU_ON} -eq 1 ]]; then
-  wait "$PID_MENU" || { log "ERROR: Menu parse failed"; exit 1; }
+  wait "$PID_MENU" || { mark menu failed; log "ERROR: Menu parse failed"; exit 1; }
 fi
 if [[ -n "${PID_CONSUMED_PARSE:-}" ]]; then
   wait "$PID_CONSUMED_PARSE" || warn "Consumed parse failed — continuing without consumed data"
@@ -160,11 +197,9 @@ if python3 scripts/settings.py enabled community_notes; then
   # fetch. A corrupt cache gives exit 1, and the script keeps the file.
   COMMUNITY_RC=0
   python3 scripts/fetch_community_notes.py "${DATA_DIR}/community_notes.json" || COMMUNITY_RC=$?
-  if [[ ${COMMUNITY_RC} -eq 3 ]]; then
-    warn "Community notes incomplete — some feed items skipped"
-  elif [[ ${COMMUNITY_RC} -ne 0 ]]; then
-    warn "Community notes fetch failed — continuing without community notes"
-  fi
+  step_result community_notes "${COMMUNITY_RC}" \
+    "Community notes incomplete — some feed items skipped" \
+    "Community notes fetch failed — continuing without community notes"
 else
   log "    Skipping community notes — community notes feature is off"
 fi
@@ -192,17 +227,15 @@ if [[ ${CLAUDE_ON} -eq 0 ]]; then
   log "    Skipping note generation — Claude feature is off"
 elif ! command -v claude &> /dev/null; then
   # The feature is on, so the operator expects notes.
-  warn "Skipping note generation — claude CLI not available"
+  warn_feature claude "Skipping note generation — claude CLI not available"
 else
   log "==> Generating tasting notes (Claude)..."
   # Exit 3: some weeks have no note. generate_notes.py names them.
   NOTES_RC=0
   python3 scripts/generate_notes.py "${DATA_DIR}/plan.json" "${DATA_DIR}/notes.tsv" "${DATA_DIR}/foodtags.tsv" "${DATA_DIR}/community_notes.json" "${DATA_DIR}/inventory.json" || NOTES_RC=$?
-  if [[ ${NOTES_RC} -eq 3 ]]; then
-    warn "Note generation incomplete — some new weeks have no note"
-  elif [[ ${NOTES_RC} -ne 0 ]]; then
-    warn "Note generation failed — new weeks have no note"
-  fi
+  step_result claude "${NOTES_RC}" \
+    "Note generation incomplete — some new weeks have no note" \
+    "Note generation failed — new weeks have no note"
 fi
 
 # --- COMPARE & PAIR (scripted) ---
@@ -218,22 +251,21 @@ if [[ ${MENU_ON} -eq 1 ]]; then
   if [[ ${CLAUDE_ON} -eq 0 ]]; then
     log "    Skipping menu enrichment — Claude feature is off"
   elif ! command -v claude &> /dev/null; then
-    warn "Skipping menu enrichment — claude CLI not available"
+    warn_feature claude "Skipping menu enrichment — claude CLI not available"
   else
     log "==> Enriching menu entries (Claude)..."
     # Exit 3: some menu entries are not enriched. enrich_menu.py counts them.
     ENRICH_RC=0
     python3 scripts/enrich_menu.py "${DATA_DIR}/menu.json" "${DATA_DIR}/menu_enriched.json" "${DATA_DIR}/menu_enriched_full.json" || ENRICH_RC=$?
-    if [[ ${ENRICH_RC} -eq 3 ]]; then
-      warn "Menu enrichment incomplete — some meals use keyword matching only"
-    elif [[ ${ENRICH_RC} -ne 0 ]]; then
-      warn "Menu enrichment failed — some or all meals use keyword matching only"
-    fi
+    step_result claude "${ENRICH_RC}" \
+      "Menu enrichment incomplete — some meals use keyword matching only" \
+      "Menu enrichment failed — some or all meals use keyword matching only"
   fi
 
   STEP="pairing"
   log "==> Generating pairing suggestions..."
   python3 scripts/pairing.py "${DATA_DIR}/menu.json" "${DATA_DIR}/plan.json" "${DATA_DIR}/inventory.json" "${DATA_DIR}/menu_enriched_full.json" > "${DATA_DIR}/pairing_suggestions.json" || { log "ERROR: Pairing failed"; exit 1; }
+  mark menu ok
 fi
 
 # --- PUBLISH atomically (site always has the plan of a complete run) ---
@@ -260,9 +292,10 @@ publish_ha_json() {
     # mktemp creates mode 0600, and the web server user must read the file.
     chmod 644 "${tmp}"
     mv -f "${tmp}" "${SITE_DIR}/$3"
+    mark home_assistant ok
   else
     rm -f "${tmp}" "${SITE_DIR}/$3"
-    warn "$1 failed (exit ${rc}) — removed $3"
+    warn_feature home_assistant "$1 failed (exit ${rc}) — removed $3"
   fi
 }
 
@@ -280,7 +313,21 @@ fi
 # --- GENERATE DIGEST ---
 STEP="digest"
 log "==> Generating morning digest..."
-python3 scripts/generate_digest.py || { RC=$?; if [ "$RC" -eq 2 ]; then log "    Digest: nothing to send (routine day)"; else warn "Digest generation failed"; fi; }
+# Exit 2 (nothing to send) is a good run. run_status.py gives an off digest
+# the result off.
+DIGEST_RC=0
+python3 scripts/generate_digest.py || DIGEST_RC=$?
+if [[ ${DIGEST_RC} -eq 0 ]]; then
+  mark digest ok
+elif [[ ${DIGEST_RC} -eq 2 ]]; then
+  log "    Digest: nothing to send (routine day)"
+  mark digest ok
+else
+  warn_feature digest "Digest generation failed"
+fi
+
+# A failed status write shows only in the success ping, because status.json was not written.
+printf '%s' "${EVENTS}" | python3 scripts/run_status.py complete || warn "Status file write failed"
 
 log "==> Sync complete."
 

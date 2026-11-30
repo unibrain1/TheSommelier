@@ -28,7 +28,7 @@ To keep a fixed version, use `4.1.0`. To get fixes, use `4.1`. Do not use `edge`
 
 ### Which version runs
 
-The footer of the plan page and the pick list shows the version of the image. The same value is at `/version.json`, for example `{"version": "4.1.0"}`.
+The footer of the plan page, the pick list and the status page shows the version of the image. The same value is at `/version.json`, for example `{"version": "4.1.0"}`.
 
 | Value | Build |
 | --- | --- |
