@@ -327,6 +327,7 @@ def harness(tmp_path, server) -> Harness:
         "PATH": path,
         "HOME": str(tmp_path / "home"),
         "PYTHONDONTWRITEBYTECODE": "1",
+        "TZ": os.environ["TZ"],
         "FAKE_CURL_LOG": str(curl_log),
         "FAKE_CURL_ARGV_LOG": str(curl_argv_log),
         "FAKE_CURL_FIXTURES": str(fixtures),
