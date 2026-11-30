@@ -238,13 +238,13 @@ Promise.all([
 
 // The version is not in the Promise.all above, so a missing version.json never stops the page.
 fetch('version.json').then(function(r) {
-  if (!r.ok) return;
+  if (!r.ok) { console.warn('version.json: HTTP ' + r.status); return; }
   return r.json().then(function(v) {
     if (v && typeof v.version === 'string' && v.version) {
       document.getElementById('app-version').textContent = v.version;
     }
   });
-}).catch(function() {});
+}).catch(function(e) { console.warn('version.json: ' + e); });
 </script>
 </body>
 </html>

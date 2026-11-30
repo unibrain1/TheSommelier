@@ -117,6 +117,7 @@ It turns on when `HEALTHCHECK_URL` is set. To turn it off, remove the setting.
 | Key | Kind | Default |
 | --- | --- | --- |
 | `HEALTHCHECK_URL` | secret (the URL holds the key) | none |
+| `HEALTHCHECK_DIGEST_URL` | secret (the URL holds the key) | none |
 
 The check schedule on Healthchecks.io must match `SYNC_SCHEDULE`. If it does not match, the check reports "down" when no run is due. For the default schedule, use these settings:
 
@@ -139,11 +140,50 @@ When the live `plan.json` cannot be read, has no usable week list, or has change
 
 When Claude enriches some menu entries but not all, the run counts the warning "Menu enrichment incomplete". When Claude enriches no entry that needs it, or the enrichment files cannot be written, the run counts the warning "Menu enrichment failed". In both cases, pairing uses keyword matching for each meal that has no enrichment. A menu with all entries in the cache needs no Claude call and adds no warning.
 
+Some meals have nothing to pair, for example a meal out. When Claude answers for a meal but gives no usable feature, the cache keeps a marker for that meal, and the log shows one warning for each such meal. The warning names the hash of the meal text. That run counts the usual "Menu enrichment failed" or "Menu enrichment incomplete" warning. On the marker date and the day after it, the sync does not send that meal to Claude again and adds no warning for it. On the second day after the marker date, the sync tries the meal again, so one bad reply does not stop the enrichment of a meal that comes back each week. To clear all markers at once, delete `menu_enriched.json` from the data folder. The next sync then sends each meal on the menu to Claude again.
+
+When the community notes feed has some items that the sync cannot read, the run counts the warning "Community notes incomplete". When the feed is not valid XML (for example a login page after the token in `CT_COMMUNITY_NOTES_RSS` stops working), or the sync can read no item, the run counts the warning "Community notes fetch failed". A valid feed with no items adds no warning. When `community_notes.json` is corrupt, the sync does not write over it and counts the warning "Community notes fetch failed" on each run. Repair or delete the file to stop the warning. A deleted file loses the community notes collected before, and the sync starts a new file from the feed. When the sync cannot read `community_notes.json` (for example because of a permission error), it also keeps the file and counts the same warning. The log then says that the file could not be read. Check the file permissions and the data mount. Do not delete the file.
+
 A failed run sends the body `Pipeline failed at step: <step>. Check container logs for details.` The step name is one of a fixed set, such as `settings`, `fetch`, `parse`, `plan`, `compare`, `pairing` or `publish`. The body holds no secret.
 
-The scheduled digest send (`DIGEST_SEND_SCHEDULE`) also pings `HEALTHCHECK_URL`. It sends a fail ping with the cause when the send fails. It also sends a fail ping when `digest.json` is stale. The file is stale when it is not for today. There are two causes. The last sync did not finish, or it did not make a new digest. Or `DIGEST_SEND_SCHEDULE` fires before the first `SYNC_SCHEDULE` run of the day. The digest schedule must fire after the first sync of the day. The default schedules follow this rule. Healthchecks.io then sends its alert. The next successful sync sends a success ping, and the check returns to up.
+The scheduled digest send (`DIGEST_SEND_SCHEDULE`) also pings Healthchecks.io. It sends a fail ping with the cause in these cases:
 
-A manual run with `--dry-run` or `--force` sends no ping. So does a digest run that reports "Nothing to send", "already sent" or "not configured".
+- The send fails.
+- `digest.json` is stale. The file is stale when it is not for today. There are two causes. The last sync did not finish, or it did not make a new digest. Or `DIGEST_SEND_SCHEDULE` fires before the first `SYNC_SCHEDULE` run of the day. The digest schedule must fire after the first sync of the day. The default schedules follow this rule.
+- The SMTP server refuses some recipients. The others get the email. The ping body names how many recipients the server refused, for example `Digest sent, but the SMTP server refused 1 of 2 recipients.` It names no address. The log names the refused addresses.
+
+Where the digest send pings depends on `HEALTHCHECK_DIGEST_URL`:
+
+- **`HEALTHCHECK_DIGEST_URL` set.** Make a second check on Healthchecks.io for the digest, with the schedule of `DIGEST_SEND_SCHEDULE`. Each scheduled send pings this check. A send that completes, or that has nothing to do ("Nothing to send", "already sent", "not configured"), sends a success ping. A failed send sends a fail ping. The fail state stays until the next scheduled send.
+- **`HEALTHCHECK_DIGEST_URL` not set.** A failed send sends a fail ping to `HEALTHCHECK_URL`. A good send sends no ping. The next successful sync sends a success ping to the same check, so the fail state of a digest ping lasts only until that sync, often 30 minutes or less. Healthchecks.io sends its alert when the check goes down, so you still get the alert.
+
+A manual run with `--dry-run` or `--force` sends no ping.
+
+## Status page
+
+The site has a **Status** tab (`status.html`). It shows how the last sync went, and which features are on. Use it to check a run without the container logs or Healthchecks.io.
+
+Each sync writes `status.json` to the site folder. A sync that stops, or that `kill` or Ctrl-C stops, also writes it, so the page shows a failed run too. For a signal, the file comes when the current step ends. There are two exceptions. A container stop (`docker compose down`) does not signal the sync, so the page keeps the run before it. A sync that stops at the settings check before the site folder exists (for example a first `run-now` on a new volume) writes no file. If the sync cannot write the file, it removes the old file and logs "Status file write failed". The page then shows "No run data", not an older run. The page shows:
+
+- The result of the run (`ok`, `warning` or `failed`), its time, and the step that stopped a failed run.
+- One row for each feature: `digest`, `claude`, `community_notes`, `healthcheck`, `healthcheck_digest`, `menu` and `home_assistant`. A row has the on/off state, the reason, the result, and the warnings of the feature. The reason tells why a feature is off. For an on `claude` feature, it gives the login mode.
+- The list of all warnings of the run. A warning of a core step, such as the CellarTracker notes fetch, shows only in this list.
+
+The result of a feature is one of these values:
+
+| Result | Meaning |
+| --- | --- |
+| `ok` | The feature ran with no warning. |
+| `warning` | The feature ran, but a part of it failed. The run went on. |
+| `failed` | The run stopped in a step of the feature. For `menu`, a stop in the calendar fetch or the menu parse also counts. |
+| `off` | The feature is off. |
+| `not run` | The feature is on, but the sync did not run it. The run stopped before its step, or the feature does not run in the sync. |
+
+The status covers the sync only. The digest row shows the result of the digest files that the sync writes, not of the email send. When they are on, the two Healthchecks.io rows always show `not run`, because the sync pings after it writes the status. Healthchecks.io shows the ping state.
+
+The file holds no secret, URL or token. A reason names a setting, never its value. If `status.json` is missing, for example before the first sync, the page shows "No run data".
+
+The site has no login, so each visitor can see the status page. It shows which features are on, the Claude login mode, and the names of settings that are missing or not valid.
 
 ## Container health check
 

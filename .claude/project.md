@@ -8,6 +8,7 @@ backticks. The keys are in
 - test: `.venv/bin/python -m pytest tests/ -v --tb=short`
 - test_quick: `.venv/bin/python -m pytest tests/ -q --ignore=tests/test_pipeline_e2e.py`
 - lint: `pre-commit run --all-files`
+- verify: `SKIP=test-quick pre-commit run --all-files && .venv/bin/python -m pytest tests/ -q --tb=short`
 - plans: `plans`
 - release_notes: `docs/releases/{version}.md`
 - private_paths: `.env scripts/plan_config.py config/plan.yaml config/holidays.yaml config/evolution_tracks.yaml docker-compose.override.yml`
