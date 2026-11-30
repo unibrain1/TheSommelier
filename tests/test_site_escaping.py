@@ -35,7 +35,7 @@ ALLOWED = {
 
 def _script(path: Path) -> str:
     text = path.read_text(encoding="utf-8")
-    blocks = re.findall(r"<script[^>]*>(.*?)</script>", text, re.S | re.I)
+    blocks = re.findall(r"<script[^>]*>(.*?)</script[^>]*>", text, re.S | re.I)
     assert blocks, f"no <script> in {path}"
     return "\n".join(blocks)
 
