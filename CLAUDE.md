@@ -49,6 +49,7 @@ Production runs the published image on the owner's homelab server, from the Home
 - Pre-commit hooks (ruff format) may modify files on first commit — re-stage and commit again
 - Claude Code CLI is version-pinned in the Dockerfile — update the pin deliberately when upgrading
 
+<!-- flow:begin rev 1 -->
 ## Developer workflow (flow)
 
 Branches: `main` ← `milestone/vX.Y.Z` ← `issue/NNN-slug`. One PR for each
