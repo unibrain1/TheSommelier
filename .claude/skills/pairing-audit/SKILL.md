@@ -13,7 +13,7 @@ Audit the wine-food pairing engine for keyword coverage gaps, rule consistency, 
 1. **Load pairing rules and keywords**:
 
    Read `scripts/wine_keywords.py` and extract:
-   - All food keywords and their categories
+   - All food keywords (`PAIRING_RULES`) and the `ENRICHED_*_RULES` tables
    - All pairing rules (varietal → food category mappings)
    - Scoring weights and thresholds
 
@@ -26,7 +26,7 @@ Audit the wine-food pairing engine for keyword coverage gaps, rule consistency, 
        with open('data/menu.json') as f:
            menu = json.load(f)
        for meal in menu[:20]:
-           print(f'{meal.get(\"date\", \"?\")} | {meal.get(\"summary\", \"?\")}')
+           print(f'{meal.get(\"date\", \"?\")} | {meal.get(\"meal\", \"?\")}')
        print(f'... {len(menu)} meals total')
    except FileNotFoundError:
        print('No menu.json — run fetch.sh first or audit keywords only')
@@ -36,10 +36,10 @@ Audit the wine-food pairing engine for keyword coverage gaps, rule consistency, 
 3. **Analyze keyword coverage**:
 
    ```bash
-   python3 -c "
+   .venv/bin/python -c "
    import json, sys
    sys.path.insert(0, 'scripts')
-   from wine_keywords import FOOD_KEYWORDS, extract_keywords
+   from parse_menu import extract_keywords
 
    try:
        with open('data/menu.json') as f:
@@ -51,7 +51,7 @@ Audit the wine-food pairing engine for keyword coverage gaps, rule consistency, 
    unmatched = []
    matched = []
    for meal in menu:
-       summary = meal.get('summary', '')
+       summary = meal.get('meal', '')
        keywords = extract_keywords(summary)
        if keywords:
            matched.append((summary, keywords))
@@ -83,11 +83,11 @@ Audit the wine-food pairing engine for keyword coverage gaps, rule consistency, 
    import json
    try:
        with open('site/pairing_suggestions.json') as f:
-           suggestions = json.load(f)
-       good = sum(1 for s in suggestions if s.get('score') == 'good')
-       partial = sum(1 for s in suggestions if s.get('score') == 'partial')
-       poor = sum(1 for s in suggestions if s.get('score') == 'poor')
-       neutral = sum(1 for s in suggestions if s.get('score') == 'neutral')
+           suggestions = json.load(f)['suggestions']
+       good = sum(1 for s in suggestions if s['pairing']['score'] == 'good')
+       partial = sum(1 for s in suggestions if s['pairing']['score'] == 'partial')
+       poor = sum(1 for s in suggestions if s['pairing']['score'] == 'poor')
+       neutral = sum(1 for s in suggestions if s['pairing']['score'] == 'neutral')
        print(f'Suggestions: {len(suggestions)} total')
        print(f'  good: {good}, partial: {partial}, poor: {poor}, neutral: {neutral}')
    except FileNotFoundError:

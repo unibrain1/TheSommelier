@@ -5,7 +5,7 @@ paths: ["*.sh", "scripts/**", "site/**", "Dockerfile", "docker-compose*.yml", "n
 # Security rules
 
 These rules are for The Sommelier only. The `flow:security-reviewer` agent
-and `/flow:security-review` read them in addition to their general checks.
+reads them in addition to their general checks.
 
 ## Attack surface
 
