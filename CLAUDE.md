@@ -4,7 +4,7 @@
 
 Personal wine cellar management project. It keeps a 52-week drinking plan in step with a live CellarTracker inventory and a Google Calendar menu plan. A scheduled pipeline (every 30 minutes, 06:00–22:00 Pacific) makes a new plan, adds tasting notes through Claude, and publishes a static web app.
 
-The flow of a sync is in `docs/how-it-works.md`. The user docs start at `README.md`. `plans/` and `data/` are gitignored.
+The flow of a sync is in `docs/how-it-works.md`. The user docs start at `README.md`. `docs/plans/` and `data/` are gitignored.
 
 ## Commands
 
