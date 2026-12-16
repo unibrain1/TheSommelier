@@ -200,6 +200,39 @@ class TestGeneratePlanPaths:
         )
         assert generate_plan._load_community_notes() == notes
 
+    @pytest.mark.parametrize(
+        "content",
+        [
+            b'{"1": ["x"]}',
+            b'{"2": [{"iWine": "2"}]}',
+            b'["x"]',
+            b"\xff\xfe",
+            b'{"1": [{"iNote": "1", "score": ' + b"9" * 5000 + b"}]}",
+            b"[" * 200_000,
+        ],
+        ids=[
+            "note-not-an-object",
+            "note-without-inote",
+            "list-of-str",
+            "not-utf8",
+            "number-too-long",
+            "nested-too-deep",
+        ],
+    )
+    def test_load_community_notes_gives_none_for_a_corrupt_cache(
+        self, dirs, generate_plan, capsys, content
+    ):
+        from scoring import community_score
+
+        (dirs.data / "community_notes.json").write_bytes(content)
+
+        notes = generate_plan._load_community_notes()
+
+        assert notes is None
+        assert "WARNING: Could not load cache" in capsys.readouterr().err
+        # The plan step goes on with a neutral community score.
+        assert community_score({"iWine": "1", "CT": 90}, notes) == 50.0
+
     def test_load_community_notes_ignores_cwd_data_folder(self, dirs, generate_plan):
         (dirs.cwd / "data").mkdir()
         (dirs.cwd / "data" / "community_notes.json").write_text(

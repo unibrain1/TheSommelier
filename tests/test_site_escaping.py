@@ -103,3 +103,14 @@ def test_picklist_has_no_html_write():
     script = _script(PICKLIST)
     for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
         assert sink not in script, sink
+
+
+def test_render_calendar_escapes_the_date_and_week():
+    # renderPlan() escapes w.week too, so the check reads only the
+    # renderCalendar() body.
+    script = _script(INDEX)
+    start = script.index("function renderCalendar(")
+    end = script.index("\nfunction ", start + 1)
+    body = script[start:end]
+    for field in ("dayStr", "w.week"):
+        assert f"escapeHtml({field})" in body, field

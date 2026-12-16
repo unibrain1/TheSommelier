@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -447,7 +447,8 @@ def test_failed_run_leaves_published_plan_unchanged(harness):
     second = harness.run("fetch_docker.sh")
 
     assert second.returncode != 0, _output(second)
-    assert "Pairing failed" in second.stdout
+    assert "ERROR: Pairing failed" in second.stderr
+    assert "ERROR: Pairing failed" not in second.stdout
     assert plan.stat().st_mtime_ns == before
 
 
@@ -653,18 +654,99 @@ def test_community_feed_with_a_skipped_item_is_listed_in_the_success_ping(harnes
     assert list(cache) == ["200001"]
 
 
-def test_corrupt_community_cache_is_kept_and_listed_in_the_success_ping(harness):
+COMMUNITY_CORRUPT = (
+    "- WARNING: Community notes cache is corrupt — "
+    "repair or delete community_notes.json"
+)
+
+
+@pytest.mark.parametrize(
+    "corrupt",
+    [b'{"200001": [{"iNote": "1"', b'{"200001": ["x"]}'],
+    ids=["not-json", "bad-shape"],
+)
+def test_corrupt_community_cache_is_kept_and_listed_in_the_success_ping(
+    harness, corrupt
+):
     data = Path(harness.env["DATA_DIR"])
     data.mkdir(parents=True)
     cache = data / "community_notes.json"
-    corrupt = b'{"200001": [{"iNote": "1"'
     cache.write_bytes(corrupt)
 
     result, listed = _community_ping(harness)
 
     assert "not overwritten" in result.stderr
     assert cache.read_bytes() == corrupt
-    assert COMMUNITY_FAILED in listed
+    assert COMMUNITY_CORRUPT in listed
+    assert COMMUNITY_FAILED not in listed
+    # The plan step reads the same file and goes on without community notes.
+    assert "Traceback" not in result.stderr
+    assert (Path(harness.env["SITE_DIR"]) / "plan.json").is_file()
+    community = _status_feature(_status(harness), "community_notes")
+    assert community["result"] == "warning"
+    assert community["warnings"] == [COMMUNITY_CORRUPT.removeprefix("- ")]
+
+
+@pytest.mark.parametrize(
+    ("cache_bytes", "warned"),
+    [(b'{"200001": ["x"]}', True), (b"{}", False)],
+    ids=["bad-shape", "good"],
+)
+def test_corrupt_community_cache_warns_with_the_feature_off(
+    harness, cache_bytes, warned
+):
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    cache = data / "community_notes.json"
+    cache.write_bytes(cache_bytes)
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    assert cache.read_bytes() == cache_bytes
+    body = harness.server.posts[-1][1]
+    assert (COMMUNITY_CORRUPT in body) is warned
+    status = _status(harness)
+    text = COMMUNITY_CORRUPT.removeprefix("- ")
+    assert (text in status["warnings"]) is warned
+    assert _status_feature(status, "community_notes")["result"] == "off"
+
+
+@pytest.mark.parametrize(
+    ("make_cache_fail", "text"),
+    [
+        (
+            lambda h, cache: cache.mkdir(),
+            "Community notes cache could not be read — "
+            "check the file permissions and the data mount",
+        ),
+        (
+            # A crash of the check exits 1, which is not a mount problem.
+            lambda h, cache: (
+                h.app / "scripts" / "fetch_community_notes.py"
+            ).write_text(
+                "def load_cache(path):\n    return {}\n"
+                "if __name__ == '__main__':\n    raise TypeError('boom')\n"
+            ),
+            "Community notes cache check failed — check the container logs",
+        ),
+    ],
+    ids=["cannot-be-read", "crash"],
+)
+def test_failed_community_cache_check_warns_with_the_feature_off(
+    harness, make_cache_fail, text
+):
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    make_cache_fail(harness, data / "community_notes.json")
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    body = harness.server.posts[-1][1]
+    assert f"- WARNING: {text}" in body
+    assert COMMUNITY_CORRUPT not in body
+    assert f"WARNING: {text}" in _status(harness)["warnings"]
 
 
 def test_fetch_sh_runs_locally(harness):
@@ -1000,6 +1082,36 @@ def test_send_digest_sh_partial_refusal_with_empty_file_pings_fixed_text(harness
     )
 
 
+def test_send_digest_sh_sent_date_not_saved_pings_the_cause(harness):
+    message = (
+        "Digest sent, but the sent date was not saved. The next scheduled run "
+        "can send it again. The SMTP server also refused 1 of 2 recipients. "
+        "Check container logs for details.\n"
+    )
+    _stub_send_digest(harness, 5, message)
+
+    result = harness.run("send_digest.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 5, _output(result)
+    assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
+    assert harness.server.posts[0][1] == message.strip()
+
+
+def test_send_digest_sh_sent_date_not_saved_with_empty_file_pings_fixed_text(
+    harness,
+):
+    _stub_send_digest(harness, 5)
+
+    result = harness.run("send_digest.sh", extra=_enable_digest_check(harness))
+
+    assert result.returncode == 5, _output(result)
+    assert harness.server.paths == [f"/{KEY_CANARY}/digest/fail"]
+    assert harness.server.posts[0][1] == (
+        "Digest sent, but the sent date was not saved. The next scheduled run "
+        "can send it again. Check container logs for details."
+    )
+
+
 @pytest.mark.parametrize(
     ("rc", "path", "body"),
     [
@@ -1254,7 +1366,8 @@ def test_plan_failure_names_the_plan_step(harness):
     result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
 
     assert result.returncode != 0, _output(result)
-    assert "Plan generation failed" in result.stdout
+    assert "ERROR: Plan generation failed" in result.stderr
+    assert "ERROR: Plan generation failed" not in result.stdout
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
     assert "Pipeline failed at step: plan." in harness.server.posts[0][1]
     status = _status(harness)
@@ -1625,16 +1738,16 @@ def test_claude_on_without_cli_lists_both_skip_warnings(harness):
 
 
 @pytest.mark.parametrize(
-    ("step", "script", "menu_result"),
+    ("step", "script", "menu_result", "error"),
     [
-        ("parse", "parse_inventory.py", "not run"),
-        ("parse", "parse_menu.py", "failed"),
-        ("compare", "compare.py", "not run"),
-        ("pairing", "pairing.py", "failed"),
+        ("parse", "parse_inventory.py", "not run", "ERROR: Inventory parse failed"),
+        ("parse", "parse_menu.py", "failed", "ERROR: Menu parse failed"),
+        ("compare", "compare.py", "not run", "ERROR: Compare failed"),
+        ("pairing", "pairing.py", "failed", "ERROR: Pairing failed"),
     ],
 )
 def test_failed_step_names_the_step_in_the_fail_ping(
-    harness, step, script, menu_result
+    harness, step, script, menu_result, error
 ):
     (harness.app / "scripts" / script).write_text("raise SystemExit(1)\n")
 
@@ -1649,6 +1762,15 @@ def test_failed_step_names_the_step_in_the_fail_ping(
     status = _status(harness)
     assert status["failed_step"] == step
     assert _status_feature(status, "menu")["result"] == menu_result
+    # An error line goes to stderr, apart from the progress lines.
+    assert error in result.stderr
+    assert error not in result.stdout
+
+
+def test_pipeline_sends_every_error_line_to_stderr():
+    # A plain log call writes to stdout. Each error must use log_err.
+    source = (REPO / "pipeline.sh").read_text(encoding="utf-8")
+    assert 'log "ERROR' not in source
 
 
 @pytest.mark.parametrize(
@@ -1851,11 +1973,17 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     (site / ".thisweek.json.AbC123").write_text('{"na')
     (site / ".today.json.XyZ789").write_text("")
     (site / ".status.json.Qw3rty").write_text('{"sch')
+    # The real digest step writes and renames its own temp files. A stub that
+    # writes nothing leaves only the startup rm -f to remove these.
+    (harness.app / "scripts" / "generate_digest.py").write_text("raise SystemExit(2)\n")
+    (site / "digest.json.tmp").write_text('{"da')
+    (site / "digest.html.tmp").write_text("<ht")
 
     result = harness.run("fetch_docker.sh")
 
     assert result.returncode == 0, _output(result)
     assert not list(site.glob(".*.json.*"))
+    assert not list(site.glob("digest.*.tmp"))
 
 
 # --- Menu calendar is optional ----------------------------------------------
@@ -1943,7 +2071,8 @@ def test_pipeline_menu_on_failed_calendar_fetch_fails_and_pings(harness):
     result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
 
     assert result.returncode != 0, _output(result)
-    assert "Google Calendar fetch failed" in result.stdout
+    assert "ERROR: Google Calendar fetch failed" in result.stderr
+    assert "ERROR: Google Calendar fetch failed" not in result.stdout
     assert ICS_URL in harness.curl_urls()
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
 
@@ -2083,11 +2212,20 @@ def _status_feature(status: dict, name: str) -> dict:
     return next(f for f in status["features"] if f["name"] == name)
 
 
+def _assert_next_run_is_new_year(status: dict) -> None:
+    """Check next_run for SYNC_SCHEDULE "0 0 1 1 *" in the Pacific zone."""
+    run_time = datetime.fromisoformat(status["run_time"])
+    assert status["next_run"] == f"{run_time.year + 1}-01-01T00:00:00-08:00"
+    assert datetime.fromisoformat(status["next_run"]) > run_time
+
+
 def test_complete_run_writes_status_with_menu_ok(harness):
-    result = harness.run("fetch_docker.sh")
+    # A yearly schedule gives a known next_run at any time of the test run.
+    result = harness.run("fetch_docker.sh", extra={"SYNC_SCHEDULE": "0 0 1 1 *"})
 
     assert result.returncode == 0, _output(result)
     status = _status(harness)
+    _assert_next_run_is_new_year(status)
     assert status["result"] == "ok"
     assert status["failed_step"] is None
     assert status["warnings"] == []
@@ -2132,10 +2270,14 @@ def test_community_feed_that_is_html_gives_a_community_warning_in_status(harness
 def test_failed_inventory_fetch_gives_a_failed_status_and_still_pings(harness):
     (harness.fixtures / "inventory.tsv").unlink()
 
-    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+    result = harness.run(
+        "fetch_docker.sh",
+        extra={**_enable_healthcheck(harness), "SYNC_SCHEDULE": "0 0 1 1 *"},
+    )
 
     assert result.returncode != 0, _output(result)
     status = _status(harness)
+    _assert_next_run_is_new_year(status)
     assert status["result"] == "failed"
     assert status["failed_step"] == "fetch"
     assert _status_feature(status, "menu")["result"] == "not run"
@@ -2233,7 +2375,12 @@ def test_settings_failure_after_a_good_run_replaces_the_status(harness):
     assert status["failed_step"] == "settings"
 
 
-def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
+@pytest.mark.parametrize(
+    ("sig", "code"),
+    [(signal.SIGTERM, 143), (signal.SIGINT, 130)],
+    ids=["SIGTERM", "SIGINT"],
+)
+def test_signal_during_a_sync_writes_a_failed_status_and_pings(harness, sig, code):
     marker = harness.root / "digest-started"
     release = harness.root / "digest-release"
     # The stub waits for the release file, not a fixed time, so that it still
@@ -2254,6 +2401,9 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        # A background test run starts with SIGINT ignored, and bash cannot
+        # trap a signal that is ignored when it starts.
+        preexec_fn=lambda: signal.signal(sig, signal.SIG_DFL),
     )
     try:
         deadline = time.monotonic() + 120
@@ -2262,7 +2412,7 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
             assert time.monotonic() < deadline, "the digest step did not start"
             time.sleep(0.1)
         # The signal goes to bash only. Bash runs the trap when the child exits.
-        proc.send_signal(signal.SIGTERM)
+        proc.send_signal(sig)
         release.touch()
         stdout, stderr = proc.communicate(timeout=60)
     finally:
@@ -2270,7 +2420,7 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
             proc.kill()
             proc.communicate()
 
-    assert proc.returncode == 143, f"{stdout}\n{stderr}"
+    assert proc.returncode == code, f"{stdout}\n{stderr}"
     status = _status(harness)
     assert status["result"] == "failed"
     assert status["failed_step"] == "digest"

@@ -155,6 +155,31 @@ def test_container_user_is_not_root(running):
     assert result.stdout.strip() not in ("", "0")
 
 
+def test_image_imports_cronsim(running):
+    name, _ = running
+
+    result = _exec(name, "python3", "-c", "import cronsim; print(cronsim.__name__)")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "cronsim"
+
+
+def test_image_resolves_the_pacific_time_zone(running):
+    # next_run in status.json needs the DST rules: PST in January, PDT in July.
+    name, _ = running
+    code = (
+        "from datetime import datetime; from zoneinfo import ZoneInfo; "
+        "z = ZoneInfo('America/Los_Angeles'); "
+        "print(datetime(2026, 1, 15, tzinfo=z).utcoffset().total_seconds(), "
+        "datetime(2026, 7, 15, tzinfo=z).utcoffset().total_seconds())"
+    )
+
+    result = _exec(name, "python3", "-c", code)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["-28800.0", "-25200.0"]
+
+
 def test_container_reports_a_health_state(running):
     name, _ = running
 

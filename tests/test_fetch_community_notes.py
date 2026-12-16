@@ -1,7 +1,9 @@
 """Tests for fetch_community_notes.py — RSS parsing, dedup, cumulative cache."""
 
 import io
+import errno
 import json
+import os
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -311,12 +313,138 @@ class TestReadCache:
         with pytest.raises(fcn.CacheReadError):
             read_cache(p)
 
+    @pytest.mark.parametrize("code", [errno.EACCES, errno.EIO], ids=["EACCES", "EIO"])
+    def test_stat_error_raises_cache_read_error(self, tmp_path, monkeypatch, code):
+        # From Python 3.14, Path.exists() gives False for any OSError. A cache
+        # that reads as missing is written over with only the current feed.
+        p = tmp_path / "cache.json"
+        p.write_text('{"999": []}')
+        real_stat = os.stat
+
+        def failing_stat(path, *args, **kwargs):
+            if os.fspath(path) == os.fspath(p):
+                raise OSError(code, os.strerror(code))
+            return real_stat(path, *args, **kwargs)
+
+        with monkeypatch.context() as m:
+            m.setattr(os, "stat", failing_stat)
+            with pytest.raises(fcn.CacheReadError):
+                read_cache(p)
+
     def test_bytes_that_are_not_utf8_raise_corrupt_not_read_error(self, tmp_path):
         p = tmp_path / "latin1.json"
         p.write_bytes(b'{"a": "\xff"}')
         with pytest.raises(CorruptCacheError) as info:
             read_cache(p)
         assert not isinstance(info.value, fcn.CacheReadError)
+
+    def test_not_utf8_message_holds_no_byte_from_the_file(self, tmp_path):
+        p = tmp_path / "latin1.json"
+        p.write_bytes(b"\xff\xfe")
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert str(info.value) == "not UTF-8 at byte 0"
+
+    @pytest.mark.parametrize(
+        ("data", "message"),
+        [
+            ({"1": ["x"]}, "iWine 1: note 0 is not an object"),
+            ({"2": [{"iWine": "2"}]}, "iWine 2: note 0 has no field 'iNote'"),
+            ({"3": "x"}, "iWine 3: the value is not a list"),
+            ({"4": {"iNote": "1"}}, "iWine 4: the value is not a list"),
+            ({"5": [{"iNote": 7}]}, "iWine 5: note 0 field 'iNote' is not a string"),
+            (
+                {"6": [{"iNote": "1"}, {"iNote": "2", "tasting_date": 3}]},
+                "iWine 6: note 1 field 'tasting_date' is not a string or null",
+            ),
+            (
+                {"7": [{"iNote": "1", "body": ["x"]}]},
+                "iWine 7: note 0 field 'body' is not a string or null",
+            ),
+            (
+                {"8": [{"iNote": "1", "author": None}]},
+                "iWine 8: note 0 field 'author' is not a string",
+            ),
+            (
+                {"9": [{"iNote": "1", "iWine": 9}]},
+                "iWine 9: note 0 field 'iWine' is not a string",
+            ),
+            (
+                {"10": [{"iNote": "1", "title": 1}]},
+                "iWine 10: note 0 field 'title' is not a string",
+            ),
+            (
+                {"11": [{"iNote": "1", "pubDate": {}}]},
+                "iWine 11: note 0 field 'pubDate' is not a string",
+            ),
+            (
+                {"12": [{"iNote": "1", "score": "92"}]},
+                "iWine 12: note 0 field 'score' is not an integer or null",
+            ),
+            (
+                {"13": [{"iNote": "1", "score": True}]},
+                "iWine 13: note 0 field 'score' is not an integer or null",
+            ),
+            (
+                {"14": [{"iNote": "1", "score": 9.5}]},
+                "iWine 14: note 0 field 'score' is not an integer or null",
+            ),
+            ({"abc": []}, "a key is not an iWine number"),
+        ],
+    )
+    def test_bad_shape_raises_corrupt_with_key_and_field(self, tmp_path, data, message):
+        p = tmp_path / "cache.json"
+        p.write_text(json.dumps(data))
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert str(info.value) == message
+        assert not isinstance(info.value, fcn.CacheReadError)
+
+    def test_bad_shape_message_holds_no_value_from_the_file(self, tmp_path):
+        p = tmp_path / "cache.json"
+        p.write_text(
+            json.dumps(
+                {
+                    "SECRET-canary-key": [],
+                    "1": [{"iNote": "1", "score": "SECRET-canary-value"}],
+                }
+            )
+        )
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert "SECRET-canary" not in str(info.value)
+        p.write_text(json.dumps({"1": [{"iNote": "1", "score": "SECRET-canary"}]}))
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert "SECRET-canary" not in str(info.value)
+        assert "iWine 1" in str(info.value)
+        assert "'score'" in str(info.value)
+
+    def test_note_as_parse_rss_item_writes_it_passes(self, tmp_path):
+        data = {
+            "123": [
+                {
+                    "iWine": "123",
+                    "iNote": "9",
+                    "title": "t",
+                    "pubDate": "d",
+                    "author": "a",
+                    "score": None,
+                    "body": None,
+                    "tasting_date": None,
+                },
+                {"iNote": "10", "score": 92, "body": "b", "tasting_date": "4/1/2026"},
+            ],
+            "124": [],
+        }
+        p = tmp_path / "cache.json"
+        p.write_text(json.dumps(data))
+        assert read_cache(p) == data
+
+
+def test_docstrings_say_cannot_be_read_or_is_corrupt():
+    assert "cannot be read or is corrupt" in CorruptCacheError.__doc__
+    assert "cannot be read or is corrupt" in load_cache.__doc__
 
 
 # ---------------------------------------------------------------------------
@@ -461,22 +589,60 @@ class TestFetchExitCodes:
         assert not cache.exists()
         assert "ERROR: all 1 RSS items skipped" in capsys.readouterr().err
 
-    @pytest.mark.parametrize("content", ["{invalid json", "[1, 2]"])
-    def test_corrupt_cache_returns_1_and_keeps_file(
+    @pytest.mark.parametrize(
+        "content",
+        [
+            b"{invalid json",
+            b"[1, 2]",
+            b'{"1": ["x"]}',
+            b'{"2": [{"iWine": "2"}]}',
+            b'["x"]',
+            b"\xff\xfe",
+            # json.loads raises ValueError and RecursionError for these two.
+            b'{"1": [{"iNote": "1", "score": ' + b"9" * 5000 + b"}]}",
+            b"[" * 200_000,
+        ],
+        ids=[
+            "not-json",
+            "list-of-int",
+            "note-not-an-object",
+            "note-without-inote",
+            "list-of-str",
+            "not-utf8",
+            "number-too-long",
+            "nested-too-deep",
+        ],
+    )
+    def test_corrupt_cache_returns_4_and_keeps_file(
         self, tmp_path, monkeypatch, capsys, content
     ):
         _serve(monkeypatch, SAMPLE_RSS)
         cache = tmp_path / "community_notes.json"
-        cache.write_text(content, encoding="utf-8")
+        cache.write_bytes(content)
         before = cache.read_bytes()
 
-        assert fcn.fetch_community_notes(FEED_URL, cache) == 1
+        assert fcn.fetch_community_notes(FEED_URL, cache) == 4
 
         assert cache.read_bytes() == before
         assert not cache.with_suffix(".tmp").exists()
         err = capsys.readouterr().err
         assert f"ERROR: community notes cache {cache} is corrupt" in err
         assert "not overwritten" in err
+
+    def test_corrupt_cache_returns_4_when_the_feed_is_down(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        def offline(request, timeout=None):
+            raise OSError("feed is down")
+
+        monkeypatch.setattr(fcn.urllib.request, "urlopen", offline)
+        cache = tmp_path / "community_notes.json"
+        cache.write_bytes(b'{"1": ["x"]}')
+
+        assert fcn.fetch_community_notes(FEED_URL, cache) == 4
+
+        assert cache.read_bytes() == b'{"1": ["x"]}'
+        assert "is corrupt" in capsys.readouterr().err
 
     def test_unreadable_cache_returns_1_without_delete_advice(
         self, tmp_path, monkeypatch, capsys
@@ -508,6 +674,33 @@ class TestFetchExitCodes:
             capsys.readouterr().err
         )
 
+    def test_failed_cleanup_prints_one_warning(self, tmp_path, monkeypatch, capsys):
+        _serve(monkeypatch, SAMPLE_RSS)
+        cache = tmp_path / "community_notes.json"
+        tmp = cache.with_suffix(".tmp")
+
+        def fail_replace(self, target):
+            raise OSError(errno.EIO, "replace failed")
+
+        def fail_unlink(self, missing_ok=False):
+            raise OSError(errno.EACCES, "unlink failed")
+
+        monkeypatch.setattr(type(tmp), "replace", fail_replace)
+        monkeypatch.setattr(type(tmp), "unlink", fail_unlink)
+        # is_file() gives False when stat() is refused. The warning must still print.
+        monkeypatch.setattr(type(tmp), "is_file", lambda self: False)
+
+        assert fcn.fetch_community_notes(FEED_URL, cache) == 1
+
+        err = capsys.readouterr().err
+        lines = err.splitlines()
+        # The write error comes first, and the cleanup failure does not hide it.
+        assert lines[0].startswith("ERROR: Failed to write community notes cache")
+        warnings = [line for line in lines if line.startswith("WARNING:")]
+        assert warnings == [
+            f"WARNING: Failed to remove {tmp.name}: [Errno 13] unlink failed"
+        ]
+
 
 class TestMain:
     def test_without_url_returns_1(self, tmp_path, monkeypatch, capsys):
@@ -525,3 +718,74 @@ class TestMain:
         cache = tmp_path / "community_notes.json"
 
         assert fcn.main(["fetch_community_notes.py", str(cache)]) == 3
+
+
+@pytest.mark.parametrize(
+    ("digits", "expected"),
+    [("0", 0), ("100", 100), ("101", None), ("9" * 400, None), ("9" * 5000, None)],
+    ids=["zero", "at-the-limit", "over-the-limit", "float-overflow", "int-digit-limit"],
+)
+def test_parse_rss_item_accepts_only_a_score_up_to_100(digits, expected):
+    item = ET.Element("item")
+    ET.SubElement(item, "link").text = "https://example.test/?iWine=1#iNote2"
+    ET.SubElement(item, "description").text = f"Tasted by x. ({digits} pts.)\nGood."
+
+    note = fcn.parse_rss_item(item)
+
+    assert note is not None
+    assert note["score"] == expected
+
+
+@pytest.mark.parametrize(
+    ("stored", "read"),
+    [(0, 0), (100, 100), (-1, None), (101, None), (int("9" * 400), None)],
+    ids=["zero", "at-the-limit", "negative", "over-the-limit", "float-overflow"],
+)
+def test_read_cache_ignores_only_a_score_out_of_range(tmp_path, capsys, stored, read):
+    cache = tmp_path / "community_notes.json"
+    other = {"iNote": "2", "score": 92}
+    cache.write_text(json.dumps({"1": [{"iNote": "1", "score": stored}], "2": [other]}))
+
+    assert fcn.read_cache(cache) == {"1": [{"iNote": "1", "score": read}], "2": [other]}
+
+    assert ("The score is ignored." in capsys.readouterr().err) is (read is None)
+
+
+def test_parse_rss_item_does_not_take_a_score_from_the_note_text():
+    item = ET.Element("item")
+    ET.SubElement(item, "link").text = "https://example.test/?iWine=1#iNote2"
+    ET.SubElement(
+        item, "description"
+    ).text = "Tasted by x. (1000 pts.)\nAnother critic gave it (96 pts.)"
+
+    note = fcn.parse_rss_item(item)
+
+    assert note is not None
+    assert note["score"] is None
+
+
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [(None, 0), ('{"1": [{"iNote": "1", "score": 92}]}', 0), ("[]", 4)],
+    ids=["missing", "good", "corrupt"],
+)
+def test_check_mode_needs_no_url_and_writes_nothing(
+    tmp_path, monkeypatch, content, code
+):
+    monkeypatch.delenv("CT_COMMUNITY_NOTES_RSS", raising=False)
+    cache = tmp_path / "community_notes.json"
+    if content is not None:
+        cache.write_text(content)
+
+    assert fcn.main(["fetch_community_notes.py", "--check", str(cache)]) == code
+
+    assert list(tmp_path.iterdir()) == ([] if content is None else [cache])
+    if content is not None:
+        assert cache.read_text() == content
+
+
+def test_check_mode_returns_5_for_a_cache_that_cannot_be_read(tmp_path):
+    cache = tmp_path / "community_notes.json"
+    cache.mkdir()
+
+    assert fcn.main(["fetch_community_notes.py", "--check", str(cache)]) == 5

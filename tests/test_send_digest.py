@@ -48,6 +48,30 @@ class TestBuildEmail:
         )
         assert "The Sommelier" in msg["Subject"]
 
+    @pytest.mark.parametrize("brk", ["\r", "\n", "\r\n", "\n\n"])
+    @pytest.mark.parametrize(
+        "make_digest",
+        [
+            lambda name: {
+                "wine": None,
+                "tonight": {"bottle": {"vintage": "2010", "wine": name}},
+            },
+            lambda name: {"wine": {"vintage": "2020", "name": name}},
+        ],
+        ids=["tonight", "weekly"],
+    )
+    def test_subject_replaces_line_breaks_with_one_space(self, make_digest, brk):
+        # The wine name comes from CellarTracker. A header with CR or LF can
+        # make the send fail. Keep the name ASCII: a non-ASCII subject is
+        # encoded and sends without the fix.
+        digest = make_digest(f"Ch{brk}Margaux")
+        msg = build_email(digest, "<html>body</html>", "from@test.com", ["to@test.com"])
+
+        assert "Ch Margaux" in msg["Subject"]
+        assert "\r" not in msg["Subject"]
+        assert "\n" not in msg["Subject"]
+        msg.as_string()
+
     def test_recipients_in_header(self):
         msg = build_email(
             {"wine": None},
@@ -447,26 +471,45 @@ class TestMain:
         assert "Traceback" not in out + err
         assert smtp.instances == []
 
-    def test_main_mark_sent_error_warns_and_exits_0(
-        self, digest_dirs, monkeypatch, smtp, capsys
+    def test_main_mark_sent_error_exits_5_with_error_and_ping_text(
+        self, digest_dirs, monkeypatch, smtp, tmp_path, capsys
     ):
+        message_file = tmp_path / "ping.txt"
+        monkeypatch.setattr(
+            "sys.argv", ["send_digest.py", "--ping-message-file", str(message_file)]
+        )
         set_creds(monkeypatch)
 
         def fail_mark_sent():
-            raise PermissionError("read-only")
+            raise PermissionError("read-only /data/digest_last_sent.txt")
 
         monkeypatch.setattr("send_digest.mark_sent", fail_mark_sent)
-        send_digest.main()
+        with pytest.raises(SystemExit) as exc:
+            send_digest.main()
+        assert exc.value.code == 5
         out, err = capsys.readouterr()
         assert "Digest sent to a@example.com, b@example.com" in out
-        assert (
-            "WARNING: The digest went, but the sent date could not be saved "
-            "(PermissionError). The next scheduled run can send it again." in err
+        (line,) = [x for x in err.splitlines() if "sent date" in x]
+        assert line == (
+            "ERROR: The digest went, but the sent date could not be saved "
+            "(PermissionError). The next scheduled run can send it again."
+        )
+        # The error line holds the class name only: no address, no path.
+        assert "@" not in err
+        assert "/data" not in err
+        text = message_file.read_text(encoding="utf-8")
+        assert text == (
+            "Digest sent, but the sent date was not saved. The next scheduled "
+            "run can send it again. Check container logs for details.\n"
         )
 
-    def test_main_mark_sent_error_with_refusal_exits_4(
-        self, digest_dirs, monkeypatch, smtp, capsys
+    def test_main_mark_sent_error_with_refusal_exits_5_and_names_both(
+        self, digest_dirs, monkeypatch, smtp, tmp_path, capsys
     ):
+        message_file = tmp_path / "ping.txt"
+        monkeypatch.setattr(
+            "sys.argv", ["send_digest.py", "--ping-message-file", str(message_file)]
+        )
         set_creds(monkeypatch)
         smtp.refuse = {"b@example.com": (550, b"no such user")}
 
@@ -476,10 +519,35 @@ class TestMain:
         monkeypatch.setattr("send_digest.mark_sent", fail_mark_sent)
         with pytest.raises(SystemExit) as exc:
             send_digest.main()
-        assert exc.value.code == 4
+        assert exc.value.code == 5
         err = capsys.readouterr().err
-        assert "the sent date could not be saved (OSError)" in err
+        assert (
+            "ERROR: The digest went, but the sent date could not be saved (OSError)"
+            in err
+        )
         assert "WARNING: The server refused: b@example.com" in err
+        text = message_file.read_text(encoding="utf-8")
+        assert text == (
+            "Digest sent, but the sent date was not saved. The next scheduled "
+            "run can send it again. The SMTP server also refused 1 of 2 "
+            "recipients. Check container logs for details.\n"
+        )
+        assert "@" not in text
+
+    def test_main_mark_sent_error_without_option_exits_5_and_writes_no_file(
+        self, digest_dirs, monkeypatch, smtp, tmp_path
+    ):
+        set_creds(monkeypatch)
+
+        def fail_mark_sent():
+            raise OSError("disk full")
+
+        monkeypatch.setattr("send_digest.mark_sent", fail_mark_sent)
+        before = sorted(tmp_path.rglob("*"))
+        with pytest.raises(SystemExit) as exc:
+            send_digest.main()
+        assert exc.value.code == 5
+        assert sorted(tmp_path.rglob("*")) == before
 
     def test_main_refused_named_recipient_is_not_listed_as_sent(
         self, digest_dirs, monkeypatch, smtp, capsys

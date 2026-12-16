@@ -142,7 +142,7 @@ When Claude enriches some menu entries but not all, the run counts the warning "
 
 Some meals have nothing to pair, for example a meal out. When Claude answers for a meal but gives no usable feature, the cache keeps a marker for that meal, and the log shows one warning for each such meal. The warning names the hash of the meal text. That run counts the usual "Menu enrichment failed" or "Menu enrichment incomplete" warning. On the marker date and the day after it, the sync does not send that meal to Claude again and adds no warning for it. On the second day after the marker date, the sync tries the meal again, so one bad reply does not stop the enrichment of a meal that comes back each week. To clear all markers at once, delete `menu_enriched.json` from the data folder. The next sync then sends each meal on the menu to Claude again.
 
-When the community notes feed has some items that the sync cannot read, the run counts the warning "Community notes incomplete". When the feed is not valid XML (for example a login page after the token in `CT_COMMUNITY_NOTES_RSS` stops working), or the sync can read no item, the run counts the warning "Community notes fetch failed". A valid feed with no items adds no warning. When `community_notes.json` is corrupt, the sync does not write over it and counts the warning "Community notes fetch failed" on each run. Repair or delete the file to stop the warning. A deleted file loses the community notes collected before, and the sync starts a new file from the feed. When the sync cannot read `community_notes.json` (for example because of a permission error), it also keeps the file and counts the same warning. The log then says that the file could not be read. Check the file permissions and the data mount. Do not delete the file.
+When the community notes feed has some items that the sync cannot read, the run counts the warning "Community notes incomplete". When the feed is not valid XML (for example a login page after the token in `CT_COMMUNITY_NOTES_RSS` stops working), or the sync can read no item, the run counts the warning "Community notes fetch failed". A valid feed with no items adds no warning. When `community_notes.json` is corrupt (not UTF-8, not valid JSON, not a JSON object, or a note of the wrong shape), the sync does not write over it and counts the warning "Community notes cache is corrupt" on each run. The sync checks the file before it fetches the feed, so this warning replaces the feed warnings above, also when the feed is down, has no items or has no readable item. For a note field of the wrong shape, the log names the iWine key and the field. The plan continues without community notes. With the community notes feature off, the plan still reads a file from an earlier run, so the sync checks the file and counts the same warning. Repair or delete the file to stop the warning. A deleted file loses the community notes collected before, and the sync starts a new file from the feed. When the sync cannot read `community_notes.json` (for example because of a permission error), it also keeps the file and counts the warning "Community notes fetch failed". The log then says that the file could not be read. With the feature off, the warning is "Community notes cache could not be read". Check the file permissions and the data mount. Do not delete the file.
 
 A failed run sends the body `Pipeline failed at step: <step>. Check container logs for details.` The step name is one of a fixed set, such as `settings`, `fetch`, `parse`, `plan`, `compare`, `pairing` or `publish`. The body holds no secret.
 
@@ -151,10 +151,11 @@ The scheduled digest send (`DIGEST_SEND_SCHEDULE`) also pings Healthchecks.io. I
 - The send fails.
 - `digest.json` is stale. The file is stale when it is not for today. There are two causes. The last sync did not finish, or it did not make a new digest. Or `DIGEST_SEND_SCHEDULE` fires before the first `SYNC_SCHEDULE` run of the day. The digest schedule must fire after the first sync of the day. The default schedules follow this rule.
 - The SMTP server refuses some recipients. The others get the email. The ping body names how many recipients the server refused, for example `Digest sent, but the SMTP server refused 1 of 2 recipients.` It names no address. The log names the refused addresses.
+- The email goes, but the sent date is not saved, for example because `/data` is read-only. Then each later scheduled send of the day can send the email again. The ping body starts with `Digest sent, but the sent date was not saved. The next scheduled run can send it again.` When the SMTP server also refuses some recipients, the body adds the count. When both happen, the send reports this case (exit 5).
 
 Where the digest send pings depends on `HEALTHCHECK_DIGEST_URL`:
 
-- **`HEALTHCHECK_DIGEST_URL` set.** Make a second check on Healthchecks.io for the digest, with the schedule of `DIGEST_SEND_SCHEDULE`. Each scheduled send pings this check. A send that completes, or that has nothing to do ("Nothing to send", "already sent", "not configured"), sends a success ping. A failed send sends a fail ping. The fail state stays until the next scheduled send.
+- **`HEALTHCHECK_DIGEST_URL` set.** Make a second check on Healthchecks.io for the digest, with the schedule of `DIGEST_SEND_SCHEDULE`. Each scheduled send pings this check. A send that exits 0 sends a success ping. This includes a run that has nothing to do ("Nothing to send", "already sent", "not configured"). Each case in the list above sends a fail ping. The fail state stays until the next scheduled send.
 - **`HEALTHCHECK_DIGEST_URL` not set.** A failed send sends a fail ping to `HEALTHCHECK_URL`. A good send sends no ping. The next successful sync sends a success ping to the same check, so the fail state of a digest ping lasts only until that sync, often 30 minutes or less. Healthchecks.io sends its alert when the check goes down, so you still get the alert.
 
 A manual run with `--dry-run` or `--force` sends no ping.
@@ -183,7 +184,49 @@ The status covers the sync only. The digest row shows the result of the digest f
 
 The file holds no secret, URL or token. A reason names a setting, never its value. If `status.json` is missing, for example before the first sync, the page shows "No run data".
 
-The site has no login, so each visitor can see the status page. It shows which features are on, the Claude login mode, and the names of settings that are missing or not valid.
+The site has no login, so each visitor can see the status page. It shows which features are on, the Claude login mode, and the names of settings that are missing or not valid. Each visitor can also read `status.json`, which holds the time of the next scheduled sync (`next_run`).
+
+### Age of the last run
+
+The page shows the age of the last run next to the run time. The browser computes the age from `run_time`. The age text is one of these:
+
+| Age | Text |
+| --- | --- |
+| Under 1 min | `just now` |
+| 12 min | `12 min ago` |
+| 3 h 5 min | `3 h 5 min ago` |
+| 2 days | `2 d ago` |
+
+From 24 h, the text shows full days only.
+
+A `run_time` that is more than 5 min in the future, or that is not valid, shows no age and no badge.
+
+### The Old badge
+
+The page shows **Old** when the last run is late. The browser compares its clock with `next_run`.
+
+- If `next_run` is valid, **Old** shows when the browser clock is more than 60 minutes after `next_run`.
+- If `next_run` is missing or not valid, **Old** shows when the age is more than 600 minutes.
+
+With a valid `next_run`, a normal night does not show **Old**. With no `next_run`, a normal gap of more than 10 hours between syncs shows **Old**. A changed `SYNC_SCHEDULE` applies after the next sync. The 60 and 600 minute limits are fixed in the page. They are not settings.
+
+### next_run
+
+Each sync writes `next_run` to `status.json` as an ISO time. It is the first time after `run_time` that any expression in `SYNC_SCHEDULE` fires. The sync uses the `TZ` time zone and its daylight saving time rules.
+
+`next_run` is `null` when any expression is not valid, does not have 5 fields, or never fires. Some expressions that the sync scheduler accepts are not supported and also give `null`, for example `@hourly` and `0 6 */2 * 1`. It is also `null` when the time zone cannot be used. In these cases, the sync logs "Next run not computed: ..." and still writes the file. The file never holds the cron text.
+
+On the two nights each year when daylight saving time changes, `next_run` can be wrong for some custom schedules. **Old** can then show early or late until a later sync writes a new `next_run`. The default schedule is not affected.
+
+### Refresh on an open page
+
+An open page fetches `status.json` again every 60 s. It updates the age every minute, without a reload.
+
+- HTTP 404, or JSON with no feature list: the page shows "No run data".
+- Network error, any other HTTP error or bad JSON: the page keeps the last data. The age keeps growing. If the first fetch fails, the page shows "No run data".
+- Render error: the page shows "Status data not valid".
+
+The page keeps polling after each of these cases.
 
 ## Container health check
 

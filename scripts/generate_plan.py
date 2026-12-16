@@ -32,7 +32,7 @@ if "TZ" in os.environ:
 
 import plan_file
 import settings
-from generate_notes import valid_note
+from fetch_community_notes import load_cache
 from scoring import composite_score
 from wine_utils import (
     CURRENT_YEAR,
@@ -41,6 +41,7 @@ from wine_utils import (
     apply_default_windows,
     normalize,
     urgency_score,
+    valid_note,
 )
 
 # ---------------------------------------------------------------------------
@@ -772,17 +773,12 @@ def schedule_evolution_tracks(
 
 
 def _load_community_notes() -> dict[str, list[dict]] | None:
-    """Load community notes cache if available."""
-    cn_path = settings.data_dir() / "community_notes.json"
-    if cn_path.exists() and cn_path.stat().st_size > 0:
-        try:
-            return json.loads(cn_path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError) as exc:
-            print(
-                f"WARNING: Could not load community notes: {exc}",
-                file=sys.stderr,
-            )
-    return None
+    """Load the community notes cache, or None when it is missing, empty, unreadable or corrupt.
+
+    load_cache prints the warning for a cache that cannot be read or is
+    corrupt. The plan goes on with neutral community scores.
+    """
+    return load_cache(settings.data_dir() / "community_notes.json") or None
 
 
 def generate_plan(inventory: list[dict], plan_config: plan_file.PlanConfig) -> dict:

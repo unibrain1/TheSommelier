@@ -27,12 +27,9 @@ import sys
 from pathlib import Path
 from typing import NamedTuple
 
-from wine_utils import call_claude, extract_json
+from wine_utils import MAX_NOTE_CHARS, call_claude, extract_json, valid_note
 
 BATCH_SIZE = 20  # bottles per Claude call to stay within context
-# The prompt asks for 1-2 sentences. A longer reply is not a note, and the
-# site publishes plan.json with no login.
-MAX_NOTE_CHARS = 400
 
 
 class NotesResult(NamedTuple):
@@ -40,16 +37,6 @@ class NotesResult(NamedTuple):
 
     needed: int
     missing: list[int]
-
-
-def valid_note(note: object) -> str | None:
-    """Return the note, stripped, if it is a usable string. Otherwise None."""
-    if not isinstance(note, str):
-        return None
-    note = note.strip()
-    if not note or len(note) > MAX_NOTE_CHARS:
-        return None
-    return note
 
 
 def parse_ct_notes(notes_path: str) -> dict[str, list[str]]:

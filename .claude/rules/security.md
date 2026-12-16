@@ -32,8 +32,10 @@ external services and publishes a static web page.
   gives a secret to `curl` in a config on stdin (`-K -`), written with the
   `printf` builtin.
 - `set -x`, or an `echo` of a variable that holds a secret, is a finding.
-- `status.json` is public. It must hold no secret, URL or setting value. An
-  event text in `pipeline.sh` that holds a value is a finding.
+- `status.json` is public. It must hold no secret, URL or setting value. The
+  one exception is `next_run`, the next due time computed from
+  `SYNC_SCHEDULE`. An event text in `pipeline.sh` that holds a value is a
+  finding.
 
 ## Shell
 

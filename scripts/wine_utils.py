@@ -47,6 +47,28 @@ TYPE_TO_BADGE: dict[str, str] = {
 }
 
 # ---------------------------------------------------------------------------
+# Tasting notes
+# ---------------------------------------------------------------------------
+
+# generate_notes.py checks each Claude reply with valid_note(), and
+# generate_plan.py checks each note that it copies to a new week. The rule
+# is here, so the rules step does not import the LLM step.
+# The prompt asks for 1-2 sentences. A longer reply is not a note, and the
+# site publishes plan.json with no login.
+MAX_NOTE_CHARS = 400
+
+
+def valid_note(note: object) -> str | None:
+    """Return the note, stripped, if it is a usable string. Otherwise None."""
+    if not isinstance(note, str):
+        return None
+    note = note.strip()
+    if not note or len(note) > MAX_NOTE_CHARS:
+        return None
+    return note
+
+
+# ---------------------------------------------------------------------------
 # Name normalization
 # ---------------------------------------------------------------------------
 
