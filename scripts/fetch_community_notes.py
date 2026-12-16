@@ -11,11 +11,13 @@ Env:   CT_COMMUNITY_NOTES_RSS must be set to the RSS feed URL.
 
 Exit codes:
   0  the feed was read and every item was merged, or the feed has no items
-  1  a fetch error, a body that is not an RSS feed, every item was skipped, a corrupt
-     cache or a cache that cannot be read, a failed write, no
-     CT_COMMUNITY_NOTES_RSS, or a crash
+  1  a fetch error, a body that is not an RSS feed, every item was skipped, a
+     cache that cannot be read, a failed write, no CT_COMMUNITY_NOTES_RSS, or
+     a crash
   3  some, but not all, items were skipped (no iWine or no iNote). The cache
      was written.
+  4  the cache is corrupt (not UTF-8, not JSON, not a JSON object, or a note
+     of the wrong shape). The cache was not written.
 """
 
 import json
@@ -136,7 +138,11 @@ def parse_rss(xml_text: str) -> tuple[list[dict], int]:
 
 
 class CorruptCacheError(Exception):
-    """The cache file exists but does not hold a JSON object."""
+    """The cache file cannot be read or is corrupt.
+
+    The message for a bad shape, a bad encoding or bad JSON holds no field
+    value from the file.
+    """
 
 
 class CacheReadError(CorruptCacheError):
@@ -147,32 +153,80 @@ class CacheReadError(CorruptCacheError):
     """
 
 
+_STRING_FIELDS = ("iWine", "title", "pubDate", "author")
+_STRING_OR_NULL_FIELDS = ("body", "tasting_date")
+
+
+def _check_shape(data: dict) -> None:
+    """Raise CorruptCacheError on the first key, value or note field of the wrong shape.
+
+    The readers use the notes without a type check, so some bad shapes would
+    crash the fetch or the plan step with a traceback.
+    """
+    for key, notes in data.items():
+        # A key that is not a number can be any text, so it is never printed.
+        if not key.isdigit():
+            raise CorruptCacheError("a key is not an iWine number")
+        if not isinstance(notes, list):
+            raise CorruptCacheError(f"iWine {key}: the value is not a list")
+        for i, note in enumerate(notes):
+            where = f"iWine {key}: note {i}"
+            if not isinstance(note, dict):
+                raise CorruptCacheError(f"{where} is not an object")
+            if "iNote" not in note:
+                raise CorruptCacheError(f"{where} has no field 'iNote'")
+            for field in ("iNote", *_STRING_FIELDS):
+                if field in note and not isinstance(note[field], str):
+                    raise CorruptCacheError(f"{where} field '{field}' is not a string")
+            for field in _STRING_OR_NULL_FIELDS:
+                value = note.get(field)
+                if value is not None and not isinstance(value, str):
+                    raise CorruptCacheError(
+                        f"{where} field '{field}' is not a string or null"
+                    )
+            score = note.get("score")
+            # Not isinstance: bool is a subclass of int, but true is not a score.
+            if score is not None and type(score) is not int:
+                raise CorruptCacheError(
+                    f"{where} field 'score' is not an integer or null"
+                )
+
+
 def read_cache(cache_path: Path) -> dict[str, list[dict]]:
     """Read the cumulative cache (keyed by iWine).
 
     A missing or empty file gives {}. Raises CacheReadError when the file
-    cannot be read. Raises CorruptCacheError when the file is not JSON or is
-    not a JSON object.
+    cannot be read. Raises CorruptCacheError when the file is not UTF-8, is
+    not JSON, is not a JSON object, or has a note of the wrong shape.
     """
     try:
-        if not cache_path.exists() or cache_path.stat().st_size == 0:
+        # Not exists(): from Python 3.14 it gives False for any OSError, and a
+        # cache that reads as missing is written over.
+        if cache_path.stat().st_size == 0:
             return {}
         text = cache_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
     except UnicodeDecodeError as e:
-        raise CorruptCacheError(f"{type(e).__name__}: {e}") from e
+        # The text of the error holds the bad byte, a value from the file.
+        raise CorruptCacheError(f"not UTF-8 at byte {e.start}") from e
     except OSError as e:
         raise CacheReadError(f"{type(e).__name__}: {e}") from e
     try:
         data = json.loads(text)
     except json.JSONDecodeError as e:
         raise CorruptCacheError(f"{type(e).__name__}: {e}") from e
+    except (ValueError, RecursionError) as e:
+        # A number over the digit limit, or nesting over the recursion limit.
+        raise CorruptCacheError(f"{type(e).__name__} while parsing JSON") from e
     if not isinstance(data, dict):
         raise CorruptCacheError(f"JSON {type(data).__name__}, not an object")
+    _check_shape(data)
     return data
 
 
 def load_cache(cache_path: Path) -> dict[str, list[dict]]:
-    """Read the cache, or give {} with a warning when it is corrupt.
+    """Read the cache, or give {} with a warning when it cannot be read or is corrupt.
 
     Readers that do not write the cache use this. The fetch uses read_cache,
     so that it does not write over a corrupt cache.
@@ -224,6 +278,26 @@ def fetch_community_notes(rss_url: str, cache_path: Path) -> int:
 
     Returns the exit code (see the module docstring).
     """
+    # Read the cache first. A corrupt cache merged as {} would replace the
+    # cumulative history with only this feed. A read after the fetch would
+    # hide a corrupt cache for as long as the feed fails.
+    try:
+        cache = read_cache(cache_path)
+    except CacheReadError as e:
+        print(
+            f"ERROR: community notes cache {cache_path} could not be read ({e}) — "
+            "not overwritten. Check the file permissions and the data mount.",
+            file=sys.stderr,
+        )
+        return 1
+    except CorruptCacheError as e:
+        print(
+            f"ERROR: community notes cache {cache_path} is corrupt ({e}) — "
+            "not overwritten. Repair or delete the file.",
+            file=sys.stderr,
+        )
+        return 4
+
     try:
         req = urllib.request.Request(
             rss_url, headers={"User-Agent": "The-Sommelier/1.0"}
@@ -246,25 +320,6 @@ def fetch_community_notes(rss_url: str, cache_path: Path) -> int:
         # because the URL holds the CK token.
         print(
             f"ERROR: RSS body is not an RSS feed ({e}) — check CT_COMMUNITY_NOTES_RSS",
-            file=sys.stderr,
-        )
-        return 1
-
-    # Read the cache before any write. A corrupt cache merged as {} would
-    # replace the cumulative history with only this feed.
-    try:
-        cache = read_cache(cache_path)
-    except CacheReadError as e:
-        print(
-            f"ERROR: community notes cache {cache_path} could not be read ({e}) — "
-            "not overwritten. Check the file permissions and the data mount.",
-            file=sys.stderr,
-        )
-        return 1
-    except CorruptCacheError as e:
-        print(
-            f"ERROR: community notes cache {cache_path} is corrupt ({e}) — "
-            "not overwritten. Repair or delete the file.",
             file=sys.stderr,
         )
         return 1

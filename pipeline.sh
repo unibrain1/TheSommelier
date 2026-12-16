@@ -193,13 +193,19 @@ fi
 STEP="community notes"
 if python3 scripts/settings.py enabled community_notes; then
   log "==> Fetching community tasting notes (RSS)..."
-  # Exit 3: some feed items are skipped. Each other non-zero code is a failed
-  # fetch. A corrupt cache gives exit 1, and the script keeps the file.
+  # Exit 3: some feed items are skipped. Exit 4: the cache is corrupt, and the
+  # script keeps the file. The operator must repair or delete it, so the
+  # warning says so. Each other non-zero code is a failed fetch.
   COMMUNITY_RC=0
   python3 scripts/fetch_community_notes.py "${DATA_DIR}/community_notes.json" || COMMUNITY_RC=$?
-  step_result community_notes "${COMMUNITY_RC}" \
-    "Community notes incomplete — some feed items skipped" \
-    "Community notes fetch failed — continuing without community notes"
+  if [[ ${COMMUNITY_RC} -eq 4 ]]; then
+    warn_feature community_notes \
+      "Community notes cache is corrupt — repair or delete community_notes.json"
+  else
+    step_result community_notes "${COMMUNITY_RC}" \
+      "Community notes incomplete — some feed items skipped" \
+      "Community notes fetch failed — continuing without community notes"
+  fi
 else
   log "    Skipping community notes — community notes feature is off"
 fi
