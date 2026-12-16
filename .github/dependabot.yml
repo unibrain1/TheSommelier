@@ -1,9 +1,11 @@
 # Baseline Dependabot config from devkit (docs/baseline.md). It bumps the
-# pinned actions one time each week, in one grouped PR. It does not bump
-# the devkit callers: the devkit pin moves only by hand, at a milestone
-# boundary (docs/ci-workflows.md, devkit pin rule).
+# pinned actions one time each week, in one grouped PR. The devkit callers
+# have their own group and PR, because a PR that moves the devkit pin
+# merges only at a milestone boundary (docs/ci-workflows.md, devkit pin
+# rule).
 # Each entry waits 7 days after a release (cooldown), so that a bad or
 # compromised release can be found before Dependabot opens a PR for it.
+# The owner's own unibrain1/* releases skip the cooldown.
 # This repo adds a day and a time to each entry: Monday 04:00 Pacific, so
 # the PRs are open before the Monday dashboard email.
 version: 2
@@ -17,13 +19,15 @@ updates:
       timezone: America/Los_Angeles
     cooldown:
       default-days: 7
+      exclude: ["unibrain1/*"]
     commit-message:
       prefix: chore(deps)
+    # A PR that moves the devkit pin merges only at a milestone boundary, so it gets its own group.
     groups:
+      devkit:
+        patterns: ["unibrain1/devkit*"]
       actions:
         patterns: ["*"]
-    ignore:
-      - dependency-name: unibrain1/devkit
   # Family B (docs/families.md): bump the base images in the Dockerfile
   # one time each week, in one grouped PR.
   - package-ecosystem: docker
