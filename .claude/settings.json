@@ -1,18 +1,4 @@
 {
-  "extraKnownMarketplaces": {
-    "devkit": {
-      "source": {
-        "source": "github",
-        "repo": "unibrain1/devkit",
-        "ref": "main"
-      },
-      "autoUpdate": true
-    }
-  },
-  "enabledPlugins": {
-    "flow@devkit": true,
-    "asd-ste100@devkit": true
-  },
   "attribution": {
     "commit": "",
     "pr": "",
@@ -29,6 +15,7 @@
       "Bash(flow-check-review-posted:*)",
       "Bash(flow-check-version-newer:*)",
       "Bash(flow-check-wip-markers:*)",
+      "Bash(flow-deps-triage:*)",
       "Bash(flow-fetch-pr-findings:*)",
       "Bash(flow-find-milestone-branch:*)",
       "Bash(flow-labels --missing:*)",
@@ -43,6 +30,7 @@
       "Bash(flow-repo:*)",
       "Bash(flow-resolve-base-branch:*)",
       "Bash(flow-review-fingerprint:*)",
+      "Bash(flow-run-key:*)",
       "Bash(gh issue list:*)",
       "Bash(gh issue view:*)",
       "Bash(gh label list:*)",
