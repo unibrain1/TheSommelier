@@ -213,6 +213,15 @@ if python3 scripts/settings.py enabled community_notes; then
   fi
 else
   log "    Skipping community notes — community notes feature is off"
+  # The plan step reads a cache from an earlier run also with the feature off.
+  # Without this check, a bad cache shows only in the log.
+  COMMUNITY_RC=0
+  python3 scripts/fetch_community_notes.py --check "${DATA_DIR}/community_notes.json" || COMMUNITY_RC=$?
+  case ${COMMUNITY_RC} in
+    0) ;;
+    4) warn "Community notes cache is corrupt — repair or delete community_notes.json" ;;
+    *) warn "Community notes cache could not be read — check the file permissions and the data mount" ;;
+  esac
 fi
 
 # --- GENERATE PLAN to staging (scripted — rules-based) ---

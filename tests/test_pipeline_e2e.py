@@ -687,6 +687,31 @@ def test_corrupt_community_cache_is_kept_and_listed_in_the_success_ping(
     assert community["warnings"] == [COMMUNITY_CORRUPT.removeprefix("- ")]
 
 
+@pytest.mark.parametrize(
+    ("cache_bytes", "warned"),
+    [(b'{"200001": ["x"]}', True), (b"{}", False)],
+    ids=["bad-shape", "good"],
+)
+def test_corrupt_community_cache_warns_with_the_feature_off(
+    harness, cache_bytes, warned
+):
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    cache = data / "community_notes.json"
+    cache.write_bytes(cache_bytes)
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    assert cache.read_bytes() == cache_bytes
+    body = harness.server.posts[-1][1]
+    assert (COMMUNITY_CORRUPT in body) is warned
+    status = _status(harness)
+    text = COMMUNITY_CORRUPT.removeprefix("- ")
+    assert (text in status["warnings"]) is warned
+    assert _status_feature(status, "community_notes")["result"] == "off"
+
+
 def test_fetch_sh_runs_locally(harness):
     (harness.app / ".env").write_text(
         f"USERNAME='{FAKE_USER}'\n"

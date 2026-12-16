@@ -379,15 +379,15 @@ class TestReadCache:
             ),
             (
                 {"12": [{"iNote": "1", "score": "92"}]},
-                "iWine 12: note 0 field 'score' is not an integer or null",
+                "iWine 12: note 0 field 'score' is not an integer from 0 to 100, or null",
             ),
             (
                 {"13": [{"iNote": "1", "score": True}]},
-                "iWine 13: note 0 field 'score' is not an integer or null",
+                "iWine 13: note 0 field 'score' is not an integer from 0 to 100, or null",
             ),
             (
                 {"14": [{"iNote": "1", "score": 9.5}]},
-                "iWine 14: note 0 field 'score' is not an integer or null",
+                "iWine 14: note 0 field 'score' is not an integer from 0 to 100, or null",
             ),
             ({"abc": []}, "a key is not an iWine number"),
         ],
@@ -718,3 +718,55 @@ class TestMain:
         cache = tmp_path / "community_notes.json"
 
         assert fcn.main(["fetch_community_notes.py", str(cache)]) == 3
+
+
+@pytest.mark.parametrize(
+    ("digits", "expected"),
+    [("100", 100), ("101", None), ("9" * 400, None), ("9" * 5000, None)],
+    ids=["at-the-limit", "over-the-limit", "float-overflow", "int-digit-limit"],
+)
+def test_parse_rss_item_accepts_only_a_score_up_to_100(digits, expected):
+    item = ET.Element("item")
+    ET.SubElement(item, "link").text = "https://example.test/?iWine=1#iNote2"
+    ET.SubElement(item, "description").text = f"Tasted by x. ({digits} pts.)\nGood."
+
+    note = fcn.parse_rss_item(item)
+
+    assert note is not None
+    assert note["score"] == expected
+
+
+@pytest.mark.parametrize("score", [-1, 101, int("9" * 400)])
+def test_read_cache_rejects_a_score_out_of_range(tmp_path, score):
+    cache = tmp_path / "community_notes.json"
+    cache.write_text(json.dumps({"1": [{"iNote": "1", "score": score}]}))
+
+    with pytest.raises(fcn.CorruptCacheError, match="field 'score'"):
+        fcn.read_cache(cache)
+
+
+@pytest.mark.parametrize(
+    ("content", "code"),
+    [(None, 0), ('{"1": [{"iNote": "1", "score": 92}]}', 0), ("[]", 4)],
+    ids=["missing", "good", "corrupt"],
+)
+def test_check_mode_needs_no_url_and_writes_nothing(
+    tmp_path, monkeypatch, content, code
+):
+    monkeypatch.delenv("CT_COMMUNITY_NOTES_RSS", raising=False)
+    cache = tmp_path / "community_notes.json"
+    if content is not None:
+        cache.write_text(content)
+
+    assert fcn.main(["fetch_community_notes.py", "--check", str(cache)]) == code
+
+    assert list(tmp_path.iterdir()) == ([] if content is None else [cache])
+    if content is not None:
+        assert cache.read_text() == content
+
+
+def test_check_mode_returns_1_for_a_cache_that_cannot_be_read(tmp_path):
+    cache = tmp_path / "community_notes.json"
+    cache.mkdir()
+
+    assert fcn.main(["fetch_community_notes.py", "--check", str(cache)]) == 1

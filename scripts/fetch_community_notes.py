@@ -6,7 +6,9 @@ structured note records, and appends to a cumulative JSON cache keyed
 by iWine. Never overwrites — only adds new notes (deduped by iNote).
 
 Usage: fetch_community_notes.py [community_notes.json]
-Env:   CT_COMMUNITY_NOTES_RSS must be set to the RSS feed URL.
+       fetch_community_notes.py --check community_notes.json
+Env:   CT_COMMUNITY_NOTES_RSS must be set to the RSS feed URL. --check reads
+       only the cache and needs no URL. It exits 0, 1 or 4, as below.
        The default cache is $DATA_DIR/community_notes.json.
 
 Exit codes:
@@ -30,6 +32,10 @@ from datetime import datetime
 from pathlib import Path
 
 import settings
+
+
+# CellarTracker scores are on a 100-point scale.
+MAX_SCORE = 100
 
 
 def sanitize_bbcode(text: str) -> str:
@@ -66,9 +72,11 @@ def parse_rss_item(item: ET.Element) -> dict | None:
     if author_match:
         author = author_match.group(1).strip()
 
+    # The digit limit comes before int(): a huge number in a note crashes
+    # int() or the average in scoring.py.
     score = None
-    score_match = re.search(r"\((\d+)\s*pts?\.\)", description)
-    if score_match:
+    score_match = re.search(r"\((\d{1,3})\s*pts?\.\)", description)
+    if score_match and int(score_match.group(1)) <= MAX_SCORE:
         score = int(score_match.group(1))
 
     tasting_date = ""
@@ -186,9 +194,12 @@ def _check_shape(data: dict) -> None:
                     )
             score = note.get("score")
             # Not isinstance: bool is a subclass of int, but true is not a score.
-            if score is not None and type(score) is not int:
+            if score is not None and (
+                type(score) is not int or not 0 <= score <= MAX_SCORE
+            ):
                 raise CorruptCacheError(
-                    f"{where} field 'score' is not an integer or null"
+                    f"{where} field 'score' is not an integer from 0 to "
+                    f"{MAX_SCORE}, or null"
                 )
 
 
@@ -371,8 +382,29 @@ def fetch_community_notes(rss_url: str, cache_path: Path) -> int:
     return 0
 
 
+def check_cache(cache_path: Path) -> int:
+    """Return the exit code for the state of the cache. Fetch and write nothing."""
+    try:
+        read_cache(cache_path)
+    except CacheReadError as e:
+        print(
+            f"ERROR: community notes cache {cache_path} could not be read ({e})",
+            file=sys.stderr,
+        )
+        return 1
+    except CorruptCacheError as e:
+        print(
+            f"ERROR: community notes cache {cache_path} is corrupt ({e})",
+            file=sys.stderr,
+        )
+        return 4
+    return 0
+
+
 def main(argv: list[str]) -> int:
     """Run the script and return its exit code (see the module docstring)."""
+    if len(argv) == 3 and argv[1] == "--check":
+        return check_cache(Path(argv[2]))
     url = settings.community_notes_url()
     if not url:
         print(
