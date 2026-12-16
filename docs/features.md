@@ -208,7 +208,7 @@ The page shows **Old** when the last run is late. The browser compares its clock
 - If `next_run` is valid, **Old** shows when the browser clock is more than 60 minutes after `next_run`.
 - If `next_run` is missing or not valid, **Old** shows when the age is more than 600 minutes.
 
-A normal night does not show **Old**. A changed `SYNC_SCHEDULE` applies after the next sync. The 60 and 600 minute limits are fixed in the page. They are not settings.
+With a valid `next_run`, a normal night does not show **Old**. With no `next_run`, a normal gap of more than 10 hours between syncs shows **Old**. A changed `SYNC_SCHEDULE` applies after the next sync. The 60 and 600 minute limits are fixed in the page. They are not settings.
 
 ### next_run
 
@@ -222,8 +222,8 @@ On the two nights each year when daylight saving time changes, `next_run` can be
 
 An open page fetches `status.json` again every 60 s. It updates the age every minute, without a reload.
 
-- HTTP 404: the page shows "No run data".
-- Network error, HTTP 5xx or bad JSON: the page keeps the last data. The age keeps growing. If the first fetch fails, the page shows "No run data".
+- HTTP 404, or JSON with no feature list: the page shows "No run data".
+- Network error, any other HTTP error or bad JSON: the page keeps the last data. The age keeps growing. If the first fetch fails, the page shows "No run data".
 - Render error: the page shows "Status data not valid".
 
 The page keeps polling after each of these cases.

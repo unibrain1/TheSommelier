@@ -4,6 +4,7 @@ import io
 import json
 import re
 from zoneinfo import ZoneInfo
+import struct
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -421,7 +422,8 @@ def next_run(site):
                     return instant.astimezone(UTC)
 
             patch.setenv("TZ", zone)
-            # run_time gets its offset from libc, which reads TZ only here.
+            # run_time gets its offset from libc. Some libcs read a changed TZ
+            # only after tzset().
             time.tzset()
             if schedule is not None:
                 patch.setenv("SYNC_SCHEDULE", schedule)
@@ -581,7 +583,8 @@ def test_next_run_on_a_dst_night_has_the_new_offset(next_run, at, schedule, expe
     assert next_run(at, schedule) == expected
 
 
-# The expected values of the tests below follow supercronic v0.2.33, measured
+# The expected values of the repeated-hour tests, the skipped-hour test and the
+# xfail tests follow supercronic v0.2.33, measured
 # with its cronexpr package and the loop of its cron.go: in the skipped hour the
 # job does not fire at a nonexistent wall time, and in the repeated hour it
 # fires once.
@@ -615,7 +618,7 @@ def test_next_run_after_the_skipped_hour_is_the_next_day(next_run):
 @pytest.mark.xfail(
     strict=True,
     raises=AssertionError,
-    reason="#179: cronsim follows Debian cron on DST nights, supercronic does not",
+    reason="cronsim follows Debian cron on DST nights (docs/features.md, next_run)",
 )
 @pytest.mark.parametrize(
     ("at", "schedule", "expected"),
@@ -734,3 +737,25 @@ def test_next_run_with_two_fixed_day_fields_is_the_first_day_that_matches_either
     assert next_run("2026-12-16T11:11:00-08:00", "0 6 15 * 1") == (
         "2026-12-21T06:00:00-08:00"
     )
+
+
+def test_next_run_with_a_zone_offset_out_of_range_names_the_time_zone(
+    monkeypatch, capsys
+):
+    # ZoneInfo loads this file. The offset fails only when a time uses it.
+    tzif = (
+        b"TZif"
+        + bytes(16)
+        + struct.pack(">6l", 0, 0, 0, 0, 1, 4)
+        + struct.pack(">lbb", 100000, 0, 0)
+        + b"BAD\0"
+    )
+    monkeypatch.delenv("SYNC_SCHEDULE", raising=False)
+    monkeypatch.setattr(
+        run_status, "_local_zone", lambda: ZoneInfo.from_file(io.BytesIO(tzif))
+    )
+
+    assert run_status.next_run_after(datetime.now().astimezone()) is None
+    err = capsys.readouterr().err
+    assert ZONE_WARNING in err
+    assert SCHEDULE_WARNING not in err

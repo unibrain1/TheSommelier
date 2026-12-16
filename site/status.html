@@ -250,6 +250,7 @@ var appliedRequest = 0;
 
 // A 404 or data with no features shows "No run data". A network error, another HTTP
 // status or bad JSON keeps the data that the page has, because the next fetch can work.
+// Before the first applied response, these failures show "No run data".
 // The render has its own try, so a render error does not go to the fetch catch.
 function loadStatus() {
   var request = ++lastRequest;

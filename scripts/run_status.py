@@ -10,8 +10,8 @@ pipeline.sh gives the events on stdin, one line for each event:
 The feature is a name of settings.FEATURES, or "-" for a warning of a core
 step. A "-" event must have the result "warning". An empty line is ignored.
 The run-level list holds the text of each warning event that has text, of a
-feature or "-". A feature row holds the warnings of that feature. A failed
-step of STEP_FEATURES also fails its feature. The on/off state and the
+feature or "-". The row of a feature that is on holds the warnings of that
+feature, and a failed step of STEP_FEATURES also fails it. The on/off state and the
 reason of each feature come from settings.feature().
 
 next_run is the first fire time of settings.sync_schedule() after run_time, in
@@ -22,7 +22,8 @@ the cron text.
 Exit codes:
   0 — status.json written
   1 — a bad event line, or a setting or write error. No file is written, and
-      the file of an earlier run is removed when SITE_DIR is known.
+      the file of an earlier run is removed when SITE_DIR is known. A
+      SYNC_SCHEDULE that cannot be used is not such an error (see next_run).
   2 — bad arguments
 """
 
@@ -122,9 +123,10 @@ def _feature_entry(
 
 
 def _local_zone() -> ZoneInfo:
-    """Return the time zone of the process, with its DST rules.
+    """Return the zone that TZ or /etc/localtime names, with its DST rules.
 
     datetime.astimezone() gives a fixed offset, which is wrong after a DST change.
+    A TZ that libc reads and ZoneInfo does not (a POSIX rule, a path) raises.
     """
     name = os.environ.get("TZ")
     if name is None:
@@ -145,13 +147,14 @@ def next_run_after(run_time: datetime) -> datetime | None:
     from cronsim import CronSim, CronSimError
 
     try:
-        zone = _local_zone()
-    # zoneinfo raises struct.error for a zone file that is cut in the binary data,
-    # and AssertionError for a file that is cut in the trailing TZ string.
+        start = run_time.astimezone(_local_zone())
+        # zoneinfo loads an offset that is out of range. It fails only here.
+        start.timestamp()
+    # Depending on where a zone file is cut, zoneinfo raises ValueError,
+    # struct.error or AssertionError.
     except (KeyError, ValueError, OSError, struct.error, AssertionError):
         print("WARNING: Next run not computed: time zone not valid", file=sys.stderr)
         return None
-    start = run_time.astimezone(zone)
     times = []
     try:
         for expression in settings.sync_schedule().split(";"):

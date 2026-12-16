@@ -31,8 +31,12 @@ const vm = require('vm');
 const [script, scenario, start] = process.argv.slice(1);
 
 function element() {
+  let text = '';
   return {
-    textContent: '', hidden: false, className: '', children: [],
+    hidden: false, className: '', children: [],
+    get textContent() { return text; },
+    // As in the DOM, a write of textContent removes the children.
+    set textContent(value) { text = String(value); this.children = []; },
     appendChild(child) { this.children.push(child); return child; },
   };
 }
@@ -80,6 +84,11 @@ const page = {
     { ok: true, status: 200, json: async () => JSON.parse('{ not json') })),
   http: (i, status) => settle(() => requests[i].resolve({ ok: false, status })),
   reject: (i) => settle(() => requests[i].reject(new TypeError('Failed to fetch'))),
+  lists: () => ({
+    features: byId('feature-body').children.map((tr) => tr.children[0].textContent),
+    runWarnings: byId('run-warnings').children.map((li) => li.textContent),
+    noWarnings: !byId('run-warnings-empty').hidden,
+  }),
   shown: () => ({
     message: byId('status-message').textContent,
     visible: !byId('status-content').hidden,
@@ -548,3 +557,23 @@ def test_load_status_older_data_after_a_newer_404_does_not_replace_it():
     )
 
     assert out == {"message": "No run data", "visible": False, "age": "", "old": False}
+
+
+def test_load_status_a_second_render_replaces_the_rows_and_the_warnings():
+    first = {"features": [{"name": "menu"}], "warnings": ["menu is late"]}
+    second = {"features": [{"name": "digest"}], "warnings": []}
+
+    before, after = _run(
+        f"await page.respond(0, {json.dumps(first)});"
+        "const before = page.lists();"
+        "page.tick();"
+        f"await page.respond(1, {json.dumps(second)});"
+        "return [before, page.lists()];"
+    )
+
+    assert before == {
+        "features": ["menu"],
+        "runWarnings": ["menu is late"],
+        "noWarnings": False,
+    }
+    assert after == {"features": ["digest"], "runWarnings": [], "noWarnings": True}
