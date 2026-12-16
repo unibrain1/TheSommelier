@@ -151,6 +151,7 @@ The scheduled digest send (`DIGEST_SEND_SCHEDULE`) also pings Healthchecks.io. I
 - The send fails.
 - `digest.json` is stale. The file is stale when it is not for today. There are two causes. The last sync did not finish, or it did not make a new digest. Or `DIGEST_SEND_SCHEDULE` fires before the first `SYNC_SCHEDULE` run of the day. The digest schedule must fire after the first sync of the day. The default schedules follow this rule.
 - The SMTP server refuses some recipients. The others get the email. The ping body names how many recipients the server refused, for example `Digest sent, but the SMTP server refused 1 of 2 recipients.` It names no address. The log names the refused addresses.
+- The email goes, but the sent date is not saved, for example because `/data` is read-only. Then each later scheduled send of the day can send the email again. The ping body is `Digest sent, but the sent date was not saved. The next scheduled run can send it again.` When the SMTP server also refuses some recipients, the body adds the count. This case wins over a refusal alone.
 
 Where the digest send pings depends on `HEALTHCHECK_DIGEST_URL`:
 

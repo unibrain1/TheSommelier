@@ -9,8 +9,8 @@ Usage: send_digest.py [--dry-run] [--force] [--ping-message-file PATH]
   --dry-run  Print the email subject and recipient list without sending
   --force    Send even if digest has no content or already sent today
   --ping-message-file PATH
-             When the server refuses some recipients, write a one-line
-             message with the counts (no addresses) to PATH. Only
+             When the email goes but the script exits 4 or 5, write a
+             one-line message for the fail ping (no addresses) to PATH. Only
              send_digest.sh sets this option, on the scheduled run
 
 Exit codes:
@@ -21,7 +21,8 @@ Exit codes:
   3  digest.json is not for today, and --force is not set. The last sync did
      not finish, or it did not make a new digest
   4  Sent, but the server refused some recipients. The sent date is saved
-     when it can be
+  5  Sent, but the sent date could not be saved, so a later run can send
+     again. This code wins over 4
 """
 
 import json
@@ -119,12 +120,27 @@ def _ping_message_file(argv: list[str]) -> Path | None:
     return Path(argv[index])
 
 
-def _write_ping_message(path: Path, refused: int, total: int) -> None:
-    """Write the refusal count for the fail ping. Warn on a write error."""
+def _ping_message(refused: int, total: int, saved: bool) -> str:
+    """Return the fail ping text for exit 4 (saved) or exit 5 (not saved).
+
+    The text holds counts only, never an address.
+    """
+    if saved:
+        return (
+            f"Digest sent, but the SMTP server refused {refused} of {total} "
+            "recipients. Check container logs for details.\n"
+        )
     message = (
-        f"Digest sent, but the SMTP server refused {refused} of {total} "
-        "recipients. Check container logs for details.\n"
+        "Digest sent, but the sent date was not saved. The next scheduled run "
+        "can send it again."
     )
+    if refused:
+        message += f" The SMTP server also refused {refused} of {total} recipients."
+    return message + " Check container logs for details.\n"
+
+
+def _write_ping_message(path: Path, message: str) -> None:
+    """Write the text for the fail ping. Warn on a write error."""
     try:
         path.write_text(message, encoding="utf-8")
     except OSError as e:
@@ -231,12 +247,15 @@ def main() -> None:
         sys.exit(1)
 
     # The other recipients got the email, so a resend would duplicate it.
+    saved = True
     try:
         mark_sent()
     except OSError as e:
-        # The email went, so the exit code must report the send, not the save.
+        # With more than one send time a day, each later run sends the email
+        # again. Exit 5 makes the scheduled run ping fail.
+        saved = False
         print(
-            "WARNING: The digest went, but the sent date could not be saved "
+            "ERROR: The digest went, but the sent date could not be saved "
             f"({type(e).__name__}). The next scheduled run can send it again.",
             file=sys.stderr,
         )
@@ -245,9 +264,14 @@ def main() -> None:
     print(f"Digest sent to {', '.join(sent)}")
     if refused:
         print(f"WARNING: The server refused: {', '.join(refused)}", file=sys.stderr)
-        if ping_message_file is not None:
-            _write_ping_message(ping_message_file, len(refused), len(recipients))
-        sys.exit(4)
+    if saved and not refused:
+        return
+    if ping_message_file is not None:
+        _write_ping_message(
+            ping_message_file, _ping_message(len(refused), len(recipients), saved)
+        )
+    # A save failure wins over a refusal, because it repeats the send.
+    sys.exit(4 if saved else 5)
 
 
 if __name__ == "__main__":
