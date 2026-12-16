@@ -23,7 +23,8 @@ rc=0
 # Only a run with no arguments (the scheduled run) pings. A manual run with
 # --dry-run or --force must not change the check. send_digest.py writes the
 # ping text for exit 4 (a partial refusal) and exit 5 (sent date not saved)
-# to this file, because only it knows the counts.
+# to this file, because only it knows the refusal counts and whether both
+# failures happened.
 scheduled=0
 args=("$@")
 if [[ $# -eq 0 ]]; then
