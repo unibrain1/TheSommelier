@@ -220,7 +220,8 @@ else
   case ${COMMUNITY_RC} in
     0) ;;
     4) warn "Community notes cache is corrupt — repair or delete community_notes.json" ;;
-    *) warn "Community notes cache could not be read — check the file permissions and the data mount" ;;
+    5) warn "Community notes cache could not be read — check the file permissions and the data mount" ;;
+    *) warn "Community notes cache check failed — check the container logs" ;;
   esac
 fi
 

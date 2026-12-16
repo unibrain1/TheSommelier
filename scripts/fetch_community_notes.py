@@ -8,7 +8,8 @@ by iWine. Never overwrites — only adds new notes (deduped by iNote).
 Usage: fetch_community_notes.py [community_notes.json]
        fetch_community_notes.py --check community_notes.json
 Env:   CT_COMMUNITY_NOTES_RSS must be set to the RSS feed URL. --check reads
-       only the cache and needs no URL. It exits 0, 1 or 4, as below.
+       only the cache and needs no URL. It exits 0 for a readable or missing
+       cache, 4 for a corrupt cache and 5 for a cache that cannot be read.
        The default cache is $DATA_DIR/community_notes.json.
 
 Exit codes:
@@ -75,9 +76,13 @@ def parse_rss_item(item: ET.Element) -> dict | None:
     # The digit limit comes before int(): a huge number in a note crashes
     # int() or the average in scoring.py.
     score = None
-    score_match = re.search(r"\((\d{1,3})\s*pts?\.\)", description)
-    if score_match and int(score_match.group(1)) <= MAX_SCORE:
-        score = int(score_match.group(1))
+    # The first match is the score of the author. The search must not go on
+    # to a score of another critic in the note text.
+    score_match = re.search(r"\((\d+)\s*pts?\.\)", description)
+    if score_match:
+        digits = score_match.group(1)
+        if len(digits) <= 3 and int(digits) <= MAX_SCORE:
+            score = int(digits)
 
     tasting_date = ""
     date_match = re.search(r"Tasted\s+(\d+/\d+/\d+)", description)
@@ -194,13 +199,19 @@ def _check_shape(data: dict) -> None:
                     )
             score = note.get("score")
             # Not isinstance: bool is a subclass of int, but true is not a score.
-            if score is not None and (
-                type(score) is not int or not 0 <= score <= MAX_SCORE
-            ):
+            if score is not None and type(score) is not int:
                 raise CorruptCacheError(
-                    f"{where} field 'score' is not an integer from 0 to "
-                    f"{MAX_SCORE}, or null"
+                    f"{where} field 'score' is not an integer or null"
                 )
+            # Not corrupt: v4.2 saved scores of any size. A rejected cache
+            # would drop the notes of every wine.
+            if score is not None and not 0 <= score <= MAX_SCORE:
+                print(
+                    f"WARNING: {where} field 'score' is not from 0 to "
+                    f"{MAX_SCORE}. The score is ignored.",
+                    file=sys.stderr,
+                )
+                note["score"] = None
 
 
 def read_cache(cache_path: Path) -> dict[str, list[dict]]:
@@ -391,7 +402,8 @@ def check_cache(cache_path: Path) -> int:
             f"ERROR: community notes cache {cache_path} could not be read ({e})",
             file=sys.stderr,
         )
-        return 1
+        # Not 1: Python exits 1 on a crash, and a crash is not a mount problem.
+        return 5
     except CorruptCacheError as e:
         print(
             f"ERROR: community notes cache {cache_path} is corrupt ({e})",

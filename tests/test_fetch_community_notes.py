@@ -379,15 +379,15 @@ class TestReadCache:
             ),
             (
                 {"12": [{"iNote": "1", "score": "92"}]},
-                "iWine 12: note 0 field 'score' is not an integer from 0 to 100, or null",
+                "iWine 12: note 0 field 'score' is not an integer or null",
             ),
             (
                 {"13": [{"iNote": "1", "score": True}]},
-                "iWine 13: note 0 field 'score' is not an integer from 0 to 100, or null",
+                "iWine 13: note 0 field 'score' is not an integer or null",
             ),
             (
                 {"14": [{"iNote": "1", "score": 9.5}]},
-                "iWine 14: note 0 field 'score' is not an integer from 0 to 100, or null",
+                "iWine 14: note 0 field 'score' is not an integer or null",
             ),
             ({"abc": []}, "a key is not an iWine number"),
         ],
@@ -722,8 +722,8 @@ class TestMain:
 
 @pytest.mark.parametrize(
     ("digits", "expected"),
-    [("100", 100), ("101", None), ("9" * 400, None), ("9" * 5000, None)],
-    ids=["at-the-limit", "over-the-limit", "float-overflow", "int-digit-limit"],
+    [("0", 0), ("100", 100), ("101", None), ("9" * 400, None), ("9" * 5000, None)],
+    ids=["zero", "at-the-limit", "over-the-limit", "float-overflow", "int-digit-limit"],
 )
 def test_parse_rss_item_accepts_only_a_score_up_to_100(digits, expected):
     item = ET.Element("item")
@@ -736,13 +736,32 @@ def test_parse_rss_item_accepts_only_a_score_up_to_100(digits, expected):
     assert note["score"] == expected
 
 
-@pytest.mark.parametrize("score", [-1, 101, int("9" * 400)])
-def test_read_cache_rejects_a_score_out_of_range(tmp_path, score):
+@pytest.mark.parametrize(
+    ("stored", "read"),
+    [(0, 0), (100, 100), (-1, None), (101, None), (int("9" * 400), None)],
+    ids=["zero", "at-the-limit", "negative", "over-the-limit", "float-overflow"],
+)
+def test_read_cache_ignores_only_a_score_out_of_range(tmp_path, capsys, stored, read):
     cache = tmp_path / "community_notes.json"
-    cache.write_text(json.dumps({"1": [{"iNote": "1", "score": score}]}))
+    other = {"iNote": "2", "score": 92}
+    cache.write_text(json.dumps({"1": [{"iNote": "1", "score": stored}], "2": [other]}))
 
-    with pytest.raises(fcn.CorruptCacheError, match="field 'score'"):
-        fcn.read_cache(cache)
+    assert fcn.read_cache(cache) == {"1": [{"iNote": "1", "score": read}], "2": [other]}
+
+    assert ("The score is ignored." in capsys.readouterr().err) is (read is None)
+
+
+def test_parse_rss_item_does_not_take_a_score_from_the_note_text():
+    item = ET.Element("item")
+    ET.SubElement(item, "link").text = "https://example.test/?iWine=1#iNote2"
+    ET.SubElement(
+        item, "description"
+    ).text = "Tasted by x. (1000 pts.)\nAnother critic gave it (96 pts.)"
+
+    note = fcn.parse_rss_item(item)
+
+    assert note is not None
+    assert note["score"] is None
 
 
 @pytest.mark.parametrize(
@@ -765,8 +784,8 @@ def test_check_mode_needs_no_url_and_writes_nothing(
         assert cache.read_text() == content
 
 
-def test_check_mode_returns_1_for_a_cache_that_cannot_be_read(tmp_path):
+def test_check_mode_returns_5_for_a_cache_that_cannot_be_read(tmp_path):
     cache = tmp_path / "community_notes.json"
     cache.mkdir()
 
-    assert fcn.main(["fetch_community_notes.py", "--check", str(cache)]) == 1
+    assert fcn.main(["fetch_community_notes.py", "--check", str(cache)]) == 5

@@ -712,6 +712,43 @@ def test_corrupt_community_cache_warns_with_the_feature_off(
     assert _status_feature(status, "community_notes")["result"] == "off"
 
 
+@pytest.mark.parametrize(
+    ("make_cache_fail", "text"),
+    [
+        (
+            lambda h, cache: cache.mkdir(),
+            "Community notes cache could not be read — "
+            "check the file permissions and the data mount",
+        ),
+        (
+            # A crash of the check exits 1, which is not a mount problem.
+            lambda h, cache: (
+                h.app / "scripts" / "fetch_community_notes.py"
+            ).write_text(
+                "def load_cache(path):\n    return {}\n"
+                "if __name__ == '__main__':\n    raise TypeError('boom')\n"
+            ),
+            "Community notes cache check failed — check the container logs",
+        ),
+    ],
+    ids=["cannot-be-read", "crash"],
+)
+def test_failed_community_cache_check_warns_with_the_feature_off(
+    harness, make_cache_fail, text
+):
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    make_cache_fail(harness, data / "community_notes.json")
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    body = harness.server.posts[-1][1]
+    assert f"- WARNING: {text}" in body
+    assert COMMUNITY_CORRUPT not in body
+    assert f"WARNING: {text}" in _status(harness)["warnings"]
+
+
 def test_fetch_sh_runs_locally(harness):
     (harness.app / ".env").write_text(
         f"USERNAME='{FAKE_USER}'\n"
