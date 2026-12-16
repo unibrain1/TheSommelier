@@ -3,11 +3,11 @@
 import io
 import json
 import re
-from zoneinfo import ZoneInfo
 import struct
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
