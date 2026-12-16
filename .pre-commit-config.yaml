@@ -33,7 +33,7 @@ repos:
     rev: v1.1.400
     hooks:
       - id: pyright
-        additional_dependencies: ['icalendar>=6.0.0', 'PyYAML>=6.0.3', 'types-PyYAML']
+        additional_dependencies: ['icalendar>=6.0.0', 'PyYAML>=6.0.3', 'types-PyYAML', 'cronsim>=2.9']
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.10.0.1
     hooks:

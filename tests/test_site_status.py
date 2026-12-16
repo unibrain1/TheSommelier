@@ -1,6 +1,8 @@
 """Static checks of site/status.html and its link in site/index.html.
 
-The site has no JS test runner. These checks read the page source.
+These checks read the page source, and the "Status page" section of docs/features.md.
+The behavior of the fetch, the run age and the "Old" badge is in test_site_status_js.py,
+which runs the page script in node.
 """
 
 import re
@@ -11,9 +13,9 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 STATUS = REPO / "site" / "status.html"
 INDEX = REPO / "site" / "index.html"
+FEATURES_DOC = REPO / "docs" / "features.md"
 
 RESULTS = ("ok", "warning", "failed", "off", "not run")
-SHOW_NO_DATA = "showNoData();"
 
 
 def _script(path: Path) -> str:
@@ -23,26 +25,24 @@ def _script(path: Path) -> str:
     return "\n".join(blocks)
 
 
-def _status_fetch(script: str) -> str:
-    """Return the statement that starts with fetch('status.json'."""
-    start = script.index("fetch('status.json'")
-    end = script.index("});\n", script.index(".catch(", start))
-    return script[start : end + len("});")]
-
-
-def _not_ok_branch(fetch: str) -> str:
-    start = fetch.index("if (!r.ok) {")
-    return fetch[start : fetch.index("}", start) + 1]
-
-
-def _catch(fetch: str) -> str:
-    return fetch[fetch.rindex(".catch(") :]
-
-
 def _function(script: str, name: str) -> str:
     """Return the source of a top-level function, up to its closing brace."""
     start = script.index(f"function {name}(")
     return script[start : script.index("\n}\n", start) + 2]
+
+
+def test_the_run_age_and_the_old_badge_are_next_to_the_run_time():
+    # The node tests make any element that the script asks for, so only this
+    # test sees a missing element or a badge that starts visible.
+    page = STATUS.read_text(encoding="utf-8")
+    assert re.search(
+        r'<span id="run-time"></span>\s*'
+        r'<span[^>]*id="run-age"[^>]*></span>\s*'
+        r'<span[^>]*id="run-old" hidden>Old</span>\s*</dd>',
+        page,
+    )
+    css = (REPO / "site" / "status.css").read_text(encoding="utf-8")
+    assert ".status-page [hidden] { display: none !important; }" in css
 
 
 @pytest.mark.parametrize(
@@ -50,54 +50,6 @@ def _function(script: str, name: str) -> str:
 )
 def test_status_page_has_no_html_write(sink):
     assert sink not in STATUS.read_text(encoding="utf-8")
-
-
-def test_status_fetch_skips_the_cache():
-    fetch = _status_fetch(_script(STATUS))
-
-    assert fetch.startswith("fetch('status.json', { cache: 'no-store' })")
-
-
-def test_a_missing_status_file_shows_no_run_data_and_warns():
-    script = _script(STATUS)
-    branch = _not_ok_branch(_status_fetch(script))
-
-    assert SHOW_NO_DATA in branch
-    assert "console.warn(" in branch
-    assert "showMessage('No run data');" in _function(script, "showNoData")
-
-
-def test_a_fetch_or_json_error_shows_no_run_data_and_warns():
-    catch = _catch(_status_fetch(_script(STATUS)))
-
-    assert SHOW_NO_DATA in catch
-    assert "console.warn(" in catch
-
-
-def test_data_with_no_features_array_shows_no_run_data():
-    fetch = _status_fetch(_script(STATUS))
-    check = fetch[fetch.index("if (!data || !Array.isArray(data.features))") :]
-
-    assert check.index(SHOW_NO_DATA) < check.index("renderStatus(data)")
-
-
-def test_a_render_error_shows_status_data_not_valid_and_logs_an_error():
-    script = _script(STATUS)
-    fetch = _status_fetch(script)
-    check = fetch[fetch.index("if (!data || !Array.isArray(data.features))") :]
-    guarded = check[check.index("try {") : check.index("});")]
-    handler = _function(script, "showRenderError")
-
-    # The render runs in its own try, so its error does not reach the fetch catch.
-    assert re.search(
-        r"try \{\s*renderStatus\(data\);\s*\} catch \(e\) \{\s*showRenderError\(e\);\s*\}",
-        guarded,
-    )
-    assert "showMessage('Status data not valid');" in handler
-    assert "console.error(" in handler
-    assert "No run data" not in handler
-    assert "Status data not valid" not in _function(script, "showNoData")
-    assert "showRenderError" not in _catch(fetch)
 
 
 def test_the_failed_step_row_shows_only_for_a_failed_step():
@@ -174,3 +126,17 @@ def test_index_links_to_the_status_page_as_a_tab():
     tabs = tabs[: tabs.index("</div>")]
 
     assert re.search(r'<a href="status\.html" class="year-tab"[^>]*>Status</a>', tabs)
+
+
+def _status_doc() -> str:
+    text = FEATURES_DOC.read_text(encoding="utf-8")
+    start = text.index("\n## Status page\n")
+    return text[start : text.index("\n## ", start + 1)]
+
+
+def test_the_status_doc_names_the_run_age():
+    assert "min ago" in _status_doc()
+
+
+def test_the_status_doc_names_the_old_badge():
+    assert re.search(r'"Old"|\*\*Old\*\*', _status_doc())

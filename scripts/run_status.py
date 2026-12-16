@@ -14,6 +14,11 @@ feature or "-". A feature row holds the warnings of that feature. A failed
 step of STEP_FEATURES also fails its feature. The on/off state and the
 reason of each feature come from settings.feature().
 
+next_run is the first fire time of settings.sync_schedule() after run_time, in
+the local time zone. It is null when the schedule or the zone cannot be used.
+That case prints a warning and does not stop the write. The file never holds
+the cron text.
+
 Exit codes:
   0 — status.json written
   1 — a bad event line, or a setting or write error. No file is written, and
@@ -23,12 +28,14 @@ Exit codes:
 
 import json
 import os
+import struct
 import sys
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, TextIO
+from zoneinfo import ZoneInfo
 
 import settings
 
@@ -114,8 +121,73 @@ def _feature_entry(
     return {**entry, "state": "on", "result": result, "warnings": _warning_texts(own)}
 
 
+def _local_zone() -> ZoneInfo:
+    """Return the time zone of the process, with its DST rules.
+
+    datetime.astimezone() gives a fixed offset, which is wrong after a DST change.
+    """
+    name = os.environ.get("TZ")
+    if name is None:
+        with open("/etc/localtime", "rb") as f:
+            return ZoneInfo.from_file(f)
+    # An empty TZ means UTC, and a leading colon is part of the POSIX syntax.
+    return ZoneInfo(name.removeprefix(":") or "UTC")
+
+
+def next_run_after(run_time: datetime) -> datetime | None:
+    """Return the first fire time of the sync schedule strictly after run_time.
+
+    Return None, with a warning, when the time zone or any one cron expression
+    cannot be used. No warning shows the exception text: it can hold a setting.
+    """
+    # Imported here, so that a missing package reaches the handler in main()
+    # that removes the status file of an earlier run.
+    from cronsim import CronSim, CronSimError
+
+    try:
+        zone = _local_zone()
+    # zoneinfo raises struct.error for a zone file that is cut in the binary data,
+    # and AssertionError for a file that is cut in the trailing TZ string.
+    except (KeyError, ValueError, OSError, struct.error, AssertionError):
+        print("WARNING: Next run not computed: time zone not valid", file=sys.stderr)
+        return None
+    start = run_time.astimezone(zone)
+    times = []
+    try:
+        for expression in settings.sync_schedule().split(";"):
+            # cronsim also reads 6 fields, and supercronic reads them differently.
+            fields = expression.split()
+            if len(fields) != 5:
+                raise CronSimError
+            # When a day field starts with "*" but is not only "*" (for example
+            # "*/2"), cronsim joins the two day fields with AND and supercronic
+            # joins them with OR.
+            day, weekday = fields[2], fields[4]
+            if "*" not in (day, weekday) and "*" in (day[0], weekday[0]):
+                raise CronSimError
+            # In a repeated DST hour, cronsim can give the earlier of two equal
+            # wall-clock times. Aware times of one zone compare by wall clock.
+            times.append(
+                next(
+                    fire
+                    for fire in CronSim(expression, start)
+                    if fire.timestamp() > start.timestamp()
+                )
+            )
+    except (CronSimError, StopIteration, ValueError):
+        # ValueError includes settings.SettingError.
+        print(
+            "WARNING: Next run not computed: SYNC_SCHEDULE not valid", file=sys.stderr
+        )
+        return None
+    return min(times, key=datetime.timestamp)
+
+
 def build_status(
-    events: list[Event], failed_step: str | None, run_time: datetime
+    events: list[Event],
+    failed_step: str | None,
+    run_time: datetime,
+    next_run: datetime | None,
 ) -> dict[str, Any]:
     """Apply the result rules. failed_step is None for a complete run.
 
@@ -129,6 +201,7 @@ def build_status(
     return {
         "schema": SCHEMA,
         "run_time": run_time.isoformat(timespec="seconds"),
+        "next_run": next_run.isoformat(timespec="seconds") if next_run else None,
         "result": result,
         "failed_step": failed_step,
         "warnings": _warning_texts(events),
@@ -196,7 +269,8 @@ def main(argv: list[str] | None = None, stdin: TextIO | None = None) -> int:
     try:
         site = settings.site_dir()
         events = parse_events((sys.stdin if stdin is None else stdin).read())
-        status = build_status(events, failed_step, datetime.now().astimezone())
+        run_time = datetime.now().astimezone()
+        status = build_status(events, failed_step, run_time, next_run_after(run_time))
         write_status(site / STATUS_FILE, status)
     except (EventError, settings.SettingError) as e:
         print(f"ERROR: Status file not written: {e}", file=sys.stderr)

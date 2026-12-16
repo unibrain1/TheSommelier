@@ -3,7 +3,9 @@
 import io
 import json
 import re
-from datetime import datetime
+from zoneinfo import ZoneInfo
+import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -394,3 +396,341 @@ def test_features_doc_lists_every_feature_in_settings_order():
     listed = re.findall(r"`([a-z_]+)`", line.split(". ", 1)[0])
 
     assert listed == list(settings.FEATURES)
+
+
+# --- next_run ------------------------------------------------------------------
+# Each expected time is a literal. A value that cronsim computes would agree
+# with the code by construction.
+
+LA = "America/Los_Angeles"
+SCHEDULE_WARNING = "WARNING: Next run not computed: SYNC_SCHEDULE not valid"
+ZONE_WARNING = "WARNING: Next run not computed: time zone not valid"
+
+
+@pytest.fixture
+def next_run(site):
+    """Run main() at a fixed instant and return next_run from status.json."""
+    with pytest.MonkeyPatch.context() as patch:
+
+        def run(at, schedule=None, zone=LA, args=("complete",)):
+            instant = datetime.fromisoformat(at)
+
+            class FrozenDatetime(datetime):
+                @classmethod
+                def now(cls, tz=None):
+                    return instant.astimezone(UTC)
+
+            patch.setenv("TZ", zone)
+            # run_time gets its offset from libc, which reads TZ only here.
+            time.tzset()
+            if schedule is not None:
+                patch.setenv("SYNC_SCHEDULE", schedule)
+            patch.setattr(run_status, "datetime", FrozenDatetime)
+            return _status(site, args)["next_run"]
+
+        yield run
+    time.tzset()
+
+
+@pytest.mark.parametrize(
+    ("at", "expected"),
+    [
+        pytest.param(
+            "2026-06-10T10:07:00-07:00", "2026-06-10T10:30:00-07:00", id="first-half"
+        ),
+        pytest.param(
+            "2026-06-10T10:41:00-07:00", "2026-06-10T11:00:00-07:00", id="second-half"
+        ),
+        pytest.param(
+            "2026-06-10T21:41:00-07:00",
+            "2026-06-10T22:00:00-07:00",
+            id="second-expression",
+        ),
+    ],
+)
+def test_next_run_default_schedule_is_the_next_half_hour(next_run, at, expected):
+    assert next_run(at) == expected
+
+
+@pytest.mark.parametrize(
+    ("at", "expected"),
+    [
+        ("2026-06-10T10:30:00-07:00", "2026-06-10T11:00:00-07:00"),
+        ("2026-06-10T06:00:00-07:00", "2026-06-10T06:30:00-07:00"),
+    ],
+)
+def test_next_run_on_a_fire_time_is_strictly_later(next_run, at, expected):
+    assert next_run(at) == expected
+
+
+@pytest.mark.parametrize(
+    "at", ["2026-06-10T22:00:00-07:00", "2026-06-10T23:45:00-07:00"]
+)
+def test_next_run_in_the_night_gap_is_the_next_morning(next_run, at):
+    assert next_run(at) == "2026-06-11T06:00:00-07:00"
+
+
+@pytest.mark.parametrize(
+    "schedule", ["15 14 * * *;45 11 * * *", "45 11 * * *;15 14 * * *"]
+)
+def test_next_run_with_two_expressions_is_the_earliest_in_any_order(next_run, schedule):
+    assert next_run("2026-06-10T10:07:00-07:00", schedule) == (
+        "2026-06-10T11:45:00-07:00"
+    )
+
+
+@pytest.mark.parametrize(
+    ("schedule", "expected"),
+    [
+        ("17 3 * * *", "2026-06-11T03:17:00-07:00"),
+        ("5 9 20 * *", "2026-06-20T09:05:00-07:00"),
+    ],
+)
+def test_next_run_with_a_changed_cron_follows_it(next_run, schedule, expected):
+    assert next_run("2026-06-10T10:07:00-07:00", schedule) == expected
+
+
+@pytest.mark.parametrize("schedule", ["", "   ", " ; "])
+def test_next_run_with_a_blank_schedule_uses_the_default(next_run, schedule):
+    assert next_run("2026-06-10T10:07:00-07:00", schedule) == (
+        "2026-06-10T10:30:00-07:00"
+    )
+
+
+@pytest.mark.parametrize("zone", ["Europe/Berlin", ":Europe/Berlin"])
+def test_next_run_uses_the_zone_of_tz(next_run, zone):
+    # 22:10 in Berlin is 13:10 in Los Angeles, where the next run is 13:30.
+    assert next_run("2026-06-10T22:10:00+02:00", zone=zone) == (
+        "2026-06-11T06:00:00+02:00"
+    )
+
+
+def test_next_run_with_an_empty_tz_uses_utc(next_run):
+    assert next_run("2026-06-10T10:07:00+00:00", zone="") == (
+        "2026-06-10T10:30:00+00:00"
+    )
+
+
+def test_next_run_without_tz_uses_the_zone_of_etc_localtime(site, monkeypatch):
+    berlin = Path("/usr/share/zoneinfo/Europe/Berlin")
+    if not berlin.is_file():
+        pytest.skip("no system zoneinfo files")
+    opened = []
+
+    def fake_open(path, mode):
+        opened.append(path)
+        return berlin.open(mode)
+
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat("2026-06-10T20:10:00+00:00")
+
+    monkeypatch.delenv("TZ")
+    monkeypatch.setattr(run_status, "open", fake_open, raising=False)
+    monkeypatch.setattr(run_status, "datetime", FrozenDatetime)
+
+    assert _status(site)["next_run"] == "2026-06-11T06:00:00+02:00"
+    assert opened == ["/etc/localtime"]
+
+
+def test_next_run_with_an_unknown_zone_is_null_with_a_warning(next_run, capsys):
+    assert next_run("2026-06-10T10:07:00+00:00", zone="Nowhere/TZ-canary") is None
+
+    captured = capsys.readouterr()
+    assert ZONE_WARNING in captured.err
+    assert "TZ-canary" not in captured.out + captured.err
+
+
+@pytest.mark.parametrize(
+    ("at", "schedule", "expected"),
+    [
+        pytest.param(
+            "2026-03-07T22:00:00-08:00",
+            None,
+            "2026-03-08T06:00:00-07:00",
+            id="spring-default",
+        ),
+        pytest.param(
+            "2026-03-08T00:00:00-08:00",
+            "0 0,6 * * *",
+            "2026-03-08T06:00:00-07:00",
+            id="spring-from-midnight",
+        ),
+        pytest.param(
+            "2026-03-07T03:30:00-08:00",
+            "30 3 * * *",
+            "2026-03-08T03:30:00-07:00",
+            id="spring-after-the-gap",
+        ),
+        pytest.param(
+            "2026-10-31T22:00:00-07:00",
+            None,
+            "2026-11-01T06:00:00-08:00",
+            id="fall-default",
+        ),
+        pytest.param(
+            "2026-11-01T00:00:00-07:00",
+            "0 0,6 * * *",
+            "2026-11-01T06:00:00-08:00",
+            id="fall-from-midnight",
+        ),
+    ],
+)
+def test_next_run_on_a_dst_night_has_the_new_offset(next_run, at, schedule, expected):
+    assert next_run(at, schedule) == expected
+
+
+# The expected values of the tests below follow supercronic v0.2.33, measured
+# with its cronexpr package and the loop of its cron.go: in the skipped hour the
+# job does not fire at a nonexistent wall time, and in the repeated hour it
+# fires once.
+
+
+@pytest.mark.parametrize(
+    ("at", "expected"),
+    [
+        pytest.param(
+            "2026-11-01T00:10:00-07:00", "2026-11-01T01:30:00-07:00", id="before"
+        ),
+        pytest.param(
+            "2026-11-01T01:30:00-07:00", "2026-11-02T01:30:00-08:00", id="at-the-fire"
+        ),
+        # cronsim gives 01:30 PDT here, which is before the run time.
+        pytest.param(
+            "2026-11-01T01:10:00-08:00", "2026-11-02T01:30:00-08:00", id="second-pass"
+        ),
+    ],
+)
+def test_next_run_in_the_repeated_hour_fires_once(next_run, at, expected):
+    assert next_run(at, "30 1 * * *") == expected
+
+
+def test_next_run_after_the_skipped_hour_is_the_next_day(next_run):
+    assert next_run("2026-03-08T03:10:00-07:00", "30 2 * * *") == (
+        "2026-03-09T02:30:00-07:00"
+    )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="#179: cronsim follows Debian cron on DST nights, supercronic does not",
+)
+@pytest.mark.parametrize(
+    ("at", "schedule", "expected"),
+    [
+        # cronsim gives 01:00 PST, a second pass through the repeated hour.
+        pytest.param(
+            "2026-11-01T01:30:00-07:00",
+            "*/30 * * * *",
+            "2026-11-01T02:00:00-08:00",
+            id="fall-wildcard-hour",
+        ),
+        # cronsim gives 03:00 PDT. supercronic misses that slot.
+        pytest.param(
+            "2026-03-08T01:30:00-08:00",
+            "*/30 * * * *",
+            "2026-03-08T03:30:00-07:00",
+            id="spring-wildcard-hour",
+        ),
+        # cronsim gives 03:00 PDT. supercronic fires early, at 01:30 PST.
+        pytest.param(
+            "2026-03-07T02:30:00-08:00",
+            "30 2 * * *",
+            "2026-03-08T01:30:00-08:00",
+            id="spring-fixed-time-in-the-gap",
+        ),
+    ],
+)
+def test_next_run_on_a_dst_night_matches_supercronic(next_run, at, schedule, expected):
+    assert next_run(at, schedule) == expected
+
+
+@pytest.mark.parametrize(
+    ("schedule", "cron_text"),
+    [
+        pytest.param("CRONCANARY * * * *", "CRONCANARY", id="garbage"),
+        pytest.param("CRONCANARY 6 * *", "CRONCANARY", id="four-fields"),
+        # cronsim accepts this one, with seconds as the first field.
+        pytest.param("13 17 6 * * *", "13 17 6", id="six-fields"),
+        pytest.param("0 0 31 2 *", "0 0 31 2", id="never-fires"),
+        pytest.param("17 3 * * *;CRONCANARY * * * *", "CRONCANARY", id="bad-second"),
+        pytest.param("CRONCANARY * * * *;17 3 * * *", "CRONCANARY", id="bad-first"),
+        pytest.param(
+            "17 3 * * *\nCRONCANARY * * * *", "CRONCANARY", id="control-character"
+        ),
+    ],
+)
+def test_next_run_with_an_invalid_schedule_is_null_with_a_warning_and_no_cron_text(
+    next_run, site, capsys, schedule, cron_text
+):
+    assert next_run("2026-06-10T10:07:00-07:00", schedule) is None
+
+    captured = capsys.readouterr()
+    assert SCHEDULE_WARNING in captured.err
+    text = (site / "status.json").read_text(encoding="utf-8")
+    for output in (text, captured.out, captured.err):
+        assert cron_text not in output
+
+
+def test_next_run_is_in_the_file_of_a_failed_run(next_run):
+    assert next_run("2026-06-10T10:07:00-07:00", args=("failed", "fetch")) == (
+        "2026-06-10T10:30:00-07:00"
+    )
+
+
+def test_valid_schedule_text_is_not_in_the_file_or_the_output(next_run, site, capsys):
+    next_run("2026-06-10T10:07:00-07:00", "17 3 */9 * *")
+
+    captured = capsys.readouterr()
+    text = (site / "status.json").read_text(encoding="utf-8")
+    for output in (text, captured.out, captured.err):
+        assert "*/9" not in output
+
+
+@pytest.mark.parametrize(
+    "schedule",
+    [
+        pytest.param("0 6 */2 * 1", id="stepped-day-of-month"),
+        pytest.param("0 6 15 * */2", id="stepped-day-of-week"),
+    ],
+)
+def test_next_run_is_null_when_cronsim_and_supercronic_join_the_days_differently(
+    next_run, capsys, schedule
+):
+    # cronsim joins the two day fields with AND when one starts with "*", as in
+    # "*/2". supercronic joins them with OR unless a field is only "*", so a
+    # computed time can be days late.
+    assert next_run("2026-12-16T11:11:00-08:00", schedule) is None
+    assert SCHEDULE_WARNING in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param(20, id="cut-in-the-header"),
+        pytest.param(None, id="cut-in-the-footer"),
+    ],
+)
+def test_next_run_with_a_truncated_zone_file_is_null_with_a_warning(
+    monkeypatch, capsys, end
+):
+    def truncated() -> ZoneInfo:
+        data = Path("/etc/localtime").read_bytes()
+        # The footer is the TZ string between the last two newlines.
+        cut = data[:-1].rindex(b"\n") if end is None else end
+        return ZoneInfo.from_file(io.BytesIO(data[:cut]))
+
+    monkeypatch.setattr(run_status, "_local_zone", truncated)
+
+    assert run_status.next_run_after(datetime.now().astimezone()) is None
+    assert ZONE_WARNING in capsys.readouterr().err
+
+
+def test_next_run_with_two_fixed_day_fields_is_the_first_day_that_matches_either(
+    next_run,
+):
+    assert next_run("2026-12-16T11:11:00-08:00", "0 6 15 * 1") == (
+        "2026-12-21T06:00:00-08:00"
+    )

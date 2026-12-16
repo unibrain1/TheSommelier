@@ -58,6 +58,17 @@
   align-self: center;
 }
 
+.run-age {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--status-muted);
+}
+
+.run-old {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
 /* Feature table */
 .table-wrap { overflow-x: auto; }
 

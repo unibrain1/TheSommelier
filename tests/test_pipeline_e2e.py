@@ -17,7 +17,7 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -2132,11 +2132,20 @@ def _status_feature(status: dict, name: str) -> dict:
     return next(f for f in status["features"] if f["name"] == name)
 
 
+def _assert_next_run_is_new_year(status: dict) -> None:
+    """Check next_run for SYNC_SCHEDULE "0 0 1 1 *" in the Pacific zone."""
+    run_time = datetime.fromisoformat(status["run_time"])
+    assert status["next_run"] == f"{run_time.year + 1}-01-01T00:00:00-08:00"
+    assert datetime.fromisoformat(status["next_run"]) > run_time
+
+
 def test_complete_run_writes_status_with_menu_ok(harness):
-    result = harness.run("fetch_docker.sh")
+    # A yearly schedule gives a known next_run at any time of the test run.
+    result = harness.run("fetch_docker.sh", extra={"SYNC_SCHEDULE": "0 0 1 1 *"})
 
     assert result.returncode == 0, _output(result)
     status = _status(harness)
+    _assert_next_run_is_new_year(status)
     assert status["result"] == "ok"
     assert status["failed_step"] is None
     assert status["warnings"] == []
@@ -2181,10 +2190,14 @@ def test_community_feed_that_is_html_gives_a_community_warning_in_status(harness
 def test_failed_inventory_fetch_gives_a_failed_status_and_still_pings(harness):
     (harness.fixtures / "inventory.tsv").unlink()
 
-    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+    result = harness.run(
+        "fetch_docker.sh",
+        extra={**_enable_healthcheck(harness), "SYNC_SCHEDULE": "0 0 1 1 *"},
+    )
 
     assert result.returncode != 0, _output(result)
     status = _status(harness)
+    _assert_next_run_is_new_year(status)
     assert status["result"] == "failed"
     assert status["failed_step"] == "fetch"
     assert _status_feature(status, "menu")["result"] == "not run"

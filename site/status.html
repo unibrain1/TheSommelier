@@ -34,7 +34,11 @@
         <dt>Result</dt>
         <dd><span class="status-badge" id="run-result"></span></dd>
         <dt>Run time</dt>
-        <dd id="run-time"></dd>
+        <dd>
+          <span id="run-time"></span>
+          <span class="run-age" id="run-age"></span>
+          <span class="status-badge status-warning run-old" id="run-old" hidden>Old</span>
+        </dd>
         <dt class="failed-step-row" hidden>Failed step</dt>
         <dd class="failed-step-row" id="failed-step" hidden></dd>
       </dl>
@@ -104,6 +108,47 @@ function formatRunTime(value) {
   return date.toLocaleString();
 }
 
+var MINUTE_MS = 60000;
+var FUTURE_TOLERANCE_MS = 5 * MINUTE_MS;
+var OLD_GRACE_MS = 60 * MINUTE_MS;
+var OLD_FALLBACK_MS = 600 * MINUTE_MS;
+
+function parseTime(value) {
+  return typeof value === 'string' ? Date.parse(value) : NaN;
+}
+
+// now is in ms since the epoch. Gives '' for a time that is not valid or is more than
+// FUTURE_TOLERANCE_MS in the future.
+function ageText(runTime, now) {
+  var age = now - parseTime(runTime);
+  if (isNaN(age) || age < -FUTURE_TOLERANCE_MS) return '';
+  var minutes = Math.floor(age / MINUTE_MS);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return minutes + ' min ago';
+  var hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + ' h ' + (minutes % 60) + ' min ago';
+  return Math.floor(hours / 24) + ' d ago';
+}
+
+// The next due time comes from the sync. The age limit is for a status.json with no valid next_run.
+function isOld(runTime, nextRun, now) {
+  var run = parseTime(runTime);
+  if (isNaN(run) || run - now > FUTURE_TOLERANCE_MS) return false;
+  var next = parseTime(nextRun);
+  if (!isNaN(next)) return now > next + OLD_GRACE_MS;
+  return now - run > OLD_FALLBACK_MS;
+}
+
+// The data on the page, or null when the page shows a message in its place.
+var shownData = null;
+
+function renderAge() {
+  var now = Date.now();
+  var data = shownData || {};
+  document.getElementById('run-age').textContent = ageText(data.run_time, now);
+  document.getElementById('run-old').hidden = !isOld(data.run_time, data.next_run, now);
+}
+
 function warningList(warnings) {
   var ul = document.createElement('ul');
   ul.className = 'warning-list';
@@ -116,6 +161,7 @@ function warningList(warnings) {
 }
 
 function showMessage(text) {
+  shownData = null;
   document.getElementById('status-content').hidden = true;
   document.getElementById('status-message').textContent = text;
 }
@@ -190,27 +236,61 @@ function renderStatus(data) {
   empty.textContent = warningsValid ? 'No warnings.' : WARNINGS_NOT_VALID;
   empty.hidden = runWarnings.length !== 0;
 
+  shownData = data;
+  renderAge();
+
   document.getElementById('status-message').textContent = '';
   document.getElementById('status-content').hidden = false;
 }
 
-// A missing or bad status.json shows "No run data" and a console warning, not an error.
+// Each request has a number, so a late response cannot replace the result of a newer
+// 404 or of newer JSON data.
+var lastRequest = 0;
+var appliedRequest = 0;
+
+// A 404 or data with no features shows "No run data". A network error, another HTTP
+// status or bad JSON keeps the data that the page has, because the next fetch can work.
 // The render has its own try, so a render error does not go to the fetch catch.
-fetch('status.json', { cache: 'no-store' }).then(function(r) {
-  if (!r.ok) { showNoData(); console.warn('status.json: HTTP ' + r.status); return; }
-  return r.json().then(function(data) {
-    if (!data || !Array.isArray(data.features)) {
+function loadStatus() {
+  var request = ++lastRequest;
+  fetch('status.json', { cache: 'no-store' }).then(function(r) {
+    if (!r.ok) {
+      console.warn('status.json: HTTP ' + r.status);
+      if (r.status === 404) {
+        if (request <= appliedRequest) return;
+        appliedRequest = request;
+      } else if (appliedRequest !== 0) {
+        return;
+      }
       showNoData();
-      console.warn('status.json: no features array');
       return;
     }
-    try {
-      renderStatus(data);
-    } catch (e) {
-      showRenderError(e);
-    }
+    return r.json().then(function(data) {
+      if (request <= appliedRequest) return;
+      appliedRequest = request;
+      if (!data || !Array.isArray(data.features)) {
+        showNoData();
+        console.warn('status.json: no features array');
+        return;
+      }
+      try {
+        renderStatus(data);
+      } catch (e) {
+        showRenderError(e);
+      }
+    });
+  }).catch(function(e) {
+    if (appliedRequest === 0) showNoData();
+    console.warn('status.json: ' + e);
   });
-}).catch(function(e) { showNoData(); console.warn('status.json: ' + e); });
+}
+
+loadStatus();
+// The age does not wait for the fetch, so it grows also when a fetch fails or hangs.
+setInterval(function() {
+  renderAge();
+  loadStatus();
+}, MINUTE_MS);
 
 // The version has its own fetch, so a missing version.json never stops the page.
 fetch('version.json').then(function(r) {
