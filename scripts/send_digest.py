@@ -26,6 +26,7 @@ Exit codes:
 """
 
 import json
+import re
 import smtplib
 import ssl
 import sys
@@ -80,6 +81,9 @@ def build_email(
         subject = f"Tonight: {wine['vintage']} {wine['name']}"
     else:
         subject = "The Sommelier — Daily Digest"
+    # The wine name comes from CellarTracker. A CR or LF in a header can make
+    # the send fail, so each run of them becomes one space.
+    subject = re.sub(r"[\r\n]+", " ", subject)
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject

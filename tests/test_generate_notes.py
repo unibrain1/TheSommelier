@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import generate_notes
-from generate_notes import MAX_NOTE_CHARS, valid_note
+from wine_utils import MAX_NOTE_CHARS, valid_note
 
 SCRIPT = str(Path(__file__).resolve().parent.parent / "scripts" / "generate_notes.py")
 

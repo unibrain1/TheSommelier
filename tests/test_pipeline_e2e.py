@@ -447,7 +447,8 @@ def test_failed_run_leaves_published_plan_unchanged(harness):
     second = harness.run("fetch_docker.sh")
 
     assert second.returncode != 0, _output(second)
-    assert "Pairing failed" in second.stdout
+    assert "ERROR: Pairing failed" in second.stderr
+    assert "ERROR: Pairing failed" not in second.stdout
     assert plan.stat().st_mtime_ns == before
 
 
@@ -1303,7 +1304,8 @@ def test_plan_failure_names_the_plan_step(harness):
     result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
 
     assert result.returncode != 0, _output(result)
-    assert "Plan generation failed" in result.stdout
+    assert "ERROR: Plan generation failed" in result.stderr
+    assert "ERROR: Plan generation failed" not in result.stdout
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
     assert "Pipeline failed at step: plan." in harness.server.posts[0][1]
     status = _status(harness)
@@ -1674,16 +1676,16 @@ def test_claude_on_without_cli_lists_both_skip_warnings(harness):
 
 
 @pytest.mark.parametrize(
-    ("step", "script", "menu_result"),
+    ("step", "script", "menu_result", "error"),
     [
-        ("parse", "parse_inventory.py", "not run"),
-        ("parse", "parse_menu.py", "failed"),
-        ("compare", "compare.py", "not run"),
-        ("pairing", "pairing.py", "failed"),
+        ("parse", "parse_inventory.py", "not run", "ERROR: Inventory parse failed"),
+        ("parse", "parse_menu.py", "failed", "ERROR: Menu parse failed"),
+        ("compare", "compare.py", "not run", "ERROR: Compare failed"),
+        ("pairing", "pairing.py", "failed", "ERROR: Pairing failed"),
     ],
 )
 def test_failed_step_names_the_step_in_the_fail_ping(
-    harness, step, script, menu_result
+    harness, step, script, menu_result, error
 ):
     (harness.app / "scripts" / script).write_text("raise SystemExit(1)\n")
 
@@ -1698,6 +1700,15 @@ def test_failed_step_names_the_step_in_the_fail_ping(
     status = _status(harness)
     assert status["failed_step"] == step
     assert _status_feature(status, "menu")["result"] == menu_result
+    # An error line goes to stderr, apart from the progress lines.
+    assert error in result.stderr
+    assert error not in result.stdout
+
+
+def test_pipeline_sends_every_error_line_to_stderr():
+    # A plain log call writes to stdout. Each error must use log_err.
+    source = (REPO / "pipeline.sh").read_text(encoding="utf-8")
+    assert 'log "ERROR' not in source
 
 
 @pytest.mark.parametrize(
@@ -1900,11 +1911,17 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     (site / ".thisweek.json.AbC123").write_text('{"na')
     (site / ".today.json.XyZ789").write_text("")
     (site / ".status.json.Qw3rty").write_text('{"sch')
+    # The real digest step writes and renames its own temp files. A stub that
+    # writes nothing leaves only the startup rm -f to remove these.
+    (harness.app / "scripts" / "generate_digest.py").write_text("raise SystemExit(2)\n")
+    (site / "digest.json.tmp").write_text('{"da')
+    (site / "digest.html.tmp").write_text("<ht")
 
     result = harness.run("fetch_docker.sh")
 
     assert result.returncode == 0, _output(result)
     assert not list(site.glob(".*.json.*"))
+    assert not list(site.glob("digest.*.tmp"))
 
 
 # --- Menu calendar is optional ----------------------------------------------
@@ -1992,7 +2009,8 @@ def test_pipeline_menu_on_failed_calendar_fetch_fails_and_pings(harness):
     result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
 
     assert result.returncode != 0, _output(result)
-    assert "Google Calendar fetch failed" in result.stdout
+    assert "ERROR: Google Calendar fetch failed" in result.stderr
+    assert "ERROR: Google Calendar fetch failed" not in result.stdout
     assert ICS_URL in harness.curl_urls()
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
 
@@ -2295,7 +2313,12 @@ def test_settings_failure_after_a_good_run_replaces_the_status(harness):
     assert status["failed_step"] == "settings"
 
 
-def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
+@pytest.mark.parametrize(
+    ("sig", "code"),
+    [(signal.SIGTERM, 143), (signal.SIGINT, 130)],
+    ids=["SIGTERM", "SIGINT"],
+)
+def test_signal_during_a_sync_writes_a_failed_status_and_pings(harness, sig, code):
     marker = harness.root / "digest-started"
     release = harness.root / "digest-release"
     # The stub waits for the release file, not a fixed time, so that it still
@@ -2316,6 +2339,9 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        # A background test run starts with SIGINT ignored, and bash cannot
+        # trap a signal that is ignored when it starts.
+        preexec_fn=lambda: signal.signal(sig, signal.SIG_DFL),
     )
     try:
         deadline = time.monotonic() + 120
@@ -2324,7 +2350,7 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
             assert time.monotonic() < deadline, "the digest step did not start"
             time.sleep(0.1)
         # The signal goes to bash only. Bash runs the trap when the child exits.
-        proc.send_signal(signal.SIGTERM)
+        proc.send_signal(sig)
         release.touch()
         stdout, stderr = proc.communicate(timeout=60)
     finally:
@@ -2332,7 +2358,7 @@ def test_sigterm_during_a_sync_writes_a_failed_status_and_pings(harness):
             proc.kill()
             proc.communicate()
 
-    assert proc.returncode == 143, f"{stdout}\n{stderr}"
+    assert proc.returncode == code, f"{stdout}\n{stderr}"
     status = _status(harness)
     assert status["result"] == "failed"
     assert status["failed_step"] == "digest"
