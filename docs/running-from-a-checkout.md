@@ -9,6 +9,7 @@ Use a checkout to develop, or to build the image yourself. To run the published 
 ## Prerequisites
 
 - Python 3.12+
+- [Node.js](https://nodejs.org) (`node`) — required for the status page tests. `tests/test_site_status_js.py` runs the page script in `node`. Without `node`, the test fails. It does not skip.
 - A [CellarTracker](https://www.cellartracker.com) account
 - A Google Calendar with meal plans — optional, for menu pairing, see [Menu plan setup](menu-plan.md)
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) — optional, only to run `op run` with secret references, see [Keep secrets in 1Password](suggestions.md#keep-secrets-in-1password)

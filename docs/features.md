@@ -186,6 +186,48 @@ The file holds no secret, URL or token. A reason names a setting, never its valu
 
 The site has no login, so each visitor can see the status page. It shows which features are on, the Claude login mode, and the names of settings that are missing or not valid.
 
+### Age of the last run
+
+The page shows the age of the last run next to the run time. The browser computes the age from `run_time`. The age text is one of these:
+
+| Age | Text |
+| --- | --- |
+| Under 1 min | `just now` |
+| 12 min | `12 min ago` |
+| 3 h 5 min | `3 h 5 min ago` |
+| 2 days | `2 d ago` |
+
+From 24 h, the text shows full days only.
+
+A `run_time` that is more than 5 min in the future, or that is not valid, shows no age and no badge.
+
+### The Old badge
+
+The page shows **Old** when the last run is late. The browser compares its clock with `next_run`.
+
+- If `next_run` is valid, **Old** shows when the browser clock is more than 60 minutes after `next_run`.
+- If `next_run` is missing or not valid, **Old** shows when the age is more than 600 minutes.
+
+With a valid `next_run`, a normal night does not show **Old**. With no `next_run`, a normal gap of more than 10 hours between syncs shows **Old**. A changed `SYNC_SCHEDULE` applies after the next sync. The 60 and 600 minute limits are fixed in the page. They are not settings.
+
+### next_run
+
+Each sync writes `next_run` to `status.json` as an ISO time. It is the first time after `run_time` that any expression in `SYNC_SCHEDULE` fires. The sync uses the `TZ` time zone and its daylight saving time rules.
+
+`next_run` is `null` when any expression is not valid, does not have 5 fields, or never fires. Some expressions that the sync scheduler accepts are not supported and also give `null`, for example `@hourly` and `0 6 */2 * 1`. It is also `null` when the time zone cannot be used. In these cases, the sync logs "Next run not computed: ..." and still writes the file. The file never holds the cron text.
+
+On the two nights each year when daylight saving time changes, `next_run` can be wrong for some custom schedules. **Old** can then show early or late until a later sync writes a new `next_run`. The default schedule is not affected.
+
+### Refresh on an open page
+
+An open page fetches `status.json` again every 60 s. It updates the age every minute, without a reload.
+
+- HTTP 404, or JSON with no feature list: the page shows "No run data".
+- Network error, any other HTTP error or bad JSON: the page keeps the last data. The age keeps growing. If the first fetch fails, the page shows "No run data".
+- Render error: the page shows "Status data not valid".
+
+The page keeps polling after each of these cases.
+
 ## Container health check
 
 Docker marks the container as unhealthy when the site stops responding or when the plan is old. `HEALTH_MAX_AGE_MINUTES` sets how many minutes old the plan may be. It is a plain value. The default is `600`.
