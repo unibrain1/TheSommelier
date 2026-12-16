@@ -1,7 +1,9 @@
 """Tests for fetch_community_notes.py — RSS parsing, dedup, cumulative cache."""
 
 import io
+import errno
 import json
+import os
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -311,6 +313,24 @@ class TestReadCache:
         with pytest.raises(fcn.CacheReadError):
             read_cache(p)
 
+    @pytest.mark.parametrize("code", [errno.EACCES, errno.EIO], ids=["EACCES", "EIO"])
+    def test_stat_error_raises_cache_read_error(self, tmp_path, monkeypatch, code):
+        # From Python 3.14, Path.exists() gives False for any OSError. A cache
+        # that reads as missing is written over with only the current feed.
+        p = tmp_path / "cache.json"
+        p.write_text('{"999": []}')
+        real_stat = os.stat
+
+        def failing_stat(path, *args, **kwargs):
+            if os.fspath(path) == os.fspath(p):
+                raise OSError(code, os.strerror(code))
+            return real_stat(path, *args, **kwargs)
+
+        with monkeypatch.context() as m:
+            m.setattr(os, "stat", failing_stat)
+            with pytest.raises(fcn.CacheReadError):
+                read_cache(p)
+
     def test_bytes_that_are_not_utf8_raise_corrupt_not_read_error(self, tmp_path):
         p = tmp_path / "latin1.json"
         p.write_bytes(b'{"a": "\xff"}')
@@ -608,6 +628,21 @@ class TestFetchExitCodes:
         err = capsys.readouterr().err
         assert f"ERROR: community notes cache {cache} is corrupt" in err
         assert "not overwritten" in err
+
+    def test_corrupt_cache_returns_4_when_the_feed_is_down(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        def offline(request, timeout=None):
+            raise OSError("feed is down")
+
+        monkeypatch.setattr(fcn.urllib.request, "urlopen", offline)
+        cache = tmp_path / "community_notes.json"
+        cache.write_bytes(b'{"1": ["x"]}')
+
+        assert fcn.fetch_community_notes(FEED_URL, cache) == 4
+
+        assert cache.read_bytes() == b'{"1": ["x"]}'
+        assert "is corrupt" in capsys.readouterr().err
 
     def test_unreadable_cache_returns_1_without_delete_advice(
         self, tmp_path, monkeypatch, capsys

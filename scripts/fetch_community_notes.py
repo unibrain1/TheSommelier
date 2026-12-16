@@ -200,9 +200,13 @@ def read_cache(cache_path: Path) -> dict[str, list[dict]]:
     not JSON, is not a JSON object, or has a note of the wrong shape.
     """
     try:
-        if not cache_path.exists() or cache_path.stat().st_size == 0:
+        # Not exists(): from Python 3.14 it gives False for any OSError, and a
+        # cache that reads as missing is written over.
+        if cache_path.stat().st_size == 0:
             return {}
         text = cache_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
     except UnicodeDecodeError as e:
         # The text of the error holds the bad byte, a value from the file.
         raise CorruptCacheError(f"not UTF-8 at byte {e.start}") from e
@@ -274,6 +278,26 @@ def fetch_community_notes(rss_url: str, cache_path: Path) -> int:
 
     Returns the exit code (see the module docstring).
     """
+    # Read the cache first. A corrupt cache merged as {} would replace the
+    # cumulative history with only this feed. A read after the fetch would
+    # hide a corrupt cache for as long as the feed fails.
+    try:
+        cache = read_cache(cache_path)
+    except CacheReadError as e:
+        print(
+            f"ERROR: community notes cache {cache_path} could not be read ({e}) — "
+            "not overwritten. Check the file permissions and the data mount.",
+            file=sys.stderr,
+        )
+        return 1
+    except CorruptCacheError as e:
+        print(
+            f"ERROR: community notes cache {cache_path} is corrupt ({e}) — "
+            "not overwritten. Repair or delete the file.",
+            file=sys.stderr,
+        )
+        return 4
+
     try:
         req = urllib.request.Request(
             rss_url, headers={"User-Agent": "The-Sommelier/1.0"}
@@ -299,25 +323,6 @@ def fetch_community_notes(rss_url: str, cache_path: Path) -> int:
             file=sys.stderr,
         )
         return 1
-
-    # Read the cache before any write. A corrupt cache merged as {} would
-    # replace the cumulative history with only this feed.
-    try:
-        cache = read_cache(cache_path)
-    except CacheReadError as e:
-        print(
-            f"ERROR: community notes cache {cache_path} could not be read ({e}) — "
-            "not overwritten. Check the file permissions and the data mount.",
-            file=sys.stderr,
-        )
-        return 1
-    except CorruptCacheError as e:
-        print(
-            f"ERROR: community notes cache {cache_path} is corrupt ({e}) — "
-            "not overwritten. Repair or delete the file.",
-            file=sys.stderr,
-        )
-        return 4
 
     if not new_notes:
         if skipped:
