@@ -318,6 +318,114 @@ class TestReadCache:
             read_cache(p)
         assert not isinstance(info.value, fcn.CacheReadError)
 
+    def test_not_utf8_message_holds_no_byte_from_the_file(self, tmp_path):
+        p = tmp_path / "latin1.json"
+        p.write_bytes(b"\xff\xfe")
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert str(info.value) == "not UTF-8 at byte 0"
+
+    @pytest.mark.parametrize(
+        ("data", "message"),
+        [
+            ({"1": ["x"]}, "iWine 1: note 0 is not an object"),
+            ({"2": [{"iWine": "2"}]}, "iWine 2: note 0 has no field 'iNote'"),
+            ({"3": "x"}, "iWine 3: the value is not a list"),
+            ({"4": {"iNote": "1"}}, "iWine 4: the value is not a list"),
+            ({"5": [{"iNote": 7}]}, "iWine 5: note 0 field 'iNote' is not a string"),
+            (
+                {"6": [{"iNote": "1"}, {"iNote": "2", "tasting_date": 3}]},
+                "iWine 6: note 1 field 'tasting_date' is not a string or null",
+            ),
+            (
+                {"7": [{"iNote": "1", "body": ["x"]}]},
+                "iWine 7: note 0 field 'body' is not a string or null",
+            ),
+            (
+                {"8": [{"iNote": "1", "author": None}]},
+                "iWine 8: note 0 field 'author' is not a string",
+            ),
+            (
+                {"9": [{"iNote": "1", "iWine": 9}]},
+                "iWine 9: note 0 field 'iWine' is not a string",
+            ),
+            (
+                {"10": [{"iNote": "1", "title": 1}]},
+                "iWine 10: note 0 field 'title' is not a string",
+            ),
+            (
+                {"11": [{"iNote": "1", "pubDate": {}}]},
+                "iWine 11: note 0 field 'pubDate' is not a string",
+            ),
+            (
+                {"12": [{"iNote": "1", "score": "92"}]},
+                "iWine 12: note 0 field 'score' is not an integer or null",
+            ),
+            (
+                {"13": [{"iNote": "1", "score": True}]},
+                "iWine 13: note 0 field 'score' is not an integer or null",
+            ),
+            (
+                {"14": [{"iNote": "1", "score": 9.5}]},
+                "iWine 14: note 0 field 'score' is not an integer or null",
+            ),
+            ({"abc": []}, "a key is not an iWine number"),
+        ],
+    )
+    def test_bad_shape_raises_corrupt_with_key_and_field(self, tmp_path, data, message):
+        p = tmp_path / "cache.json"
+        p.write_text(json.dumps(data))
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert str(info.value) == message
+        assert not isinstance(info.value, fcn.CacheReadError)
+
+    def test_bad_shape_message_holds_no_value_from_the_file(self, tmp_path):
+        p = tmp_path / "cache.json"
+        p.write_text(
+            json.dumps(
+                {
+                    "SECRET-canary-key": [],
+                    "1": [{"iNote": "1", "score": "SECRET-canary-value"}],
+                }
+            )
+        )
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert "SECRET-canary" not in str(info.value)
+        p.write_text(json.dumps({"1": [{"iNote": "1", "score": "SECRET-canary"}]}))
+        with pytest.raises(CorruptCacheError) as info:
+            read_cache(p)
+        assert "SECRET-canary" not in str(info.value)
+        assert "iWine 1" in str(info.value)
+        assert "'score'" in str(info.value)
+
+    def test_note_as_parse_rss_item_writes_it_passes(self, tmp_path):
+        data = {
+            "123": [
+                {
+                    "iWine": "123",
+                    "iNote": "9",
+                    "title": "t",
+                    "pubDate": "d",
+                    "author": "a",
+                    "score": None,
+                    "body": None,
+                    "tasting_date": None,
+                },
+                {"iNote": "10", "score": 92, "body": "b", "tasting_date": "4/1/2026"},
+            ],
+            "124": [],
+        }
+        p = tmp_path / "cache.json"
+        p.write_text(json.dumps(data))
+        assert read_cache(p) == data
+
+
+def test_docstrings_say_cannot_be_read_or_is_corrupt():
+    assert "cannot be read or is corrupt" in CorruptCacheError.__doc__
+    assert "cannot be read or is corrupt" in load_cache.__doc__
+
 
 # ---------------------------------------------------------------------------
 # Fetch error text
@@ -461,16 +569,39 @@ class TestFetchExitCodes:
         assert not cache.exists()
         assert "ERROR: all 1 RSS items skipped" in capsys.readouterr().err
 
-    @pytest.mark.parametrize("content", ["{invalid json", "[1, 2]"])
-    def test_corrupt_cache_returns_1_and_keeps_file(
+    @pytest.mark.parametrize(
+        "content",
+        [
+            b"{invalid json",
+            b"[1, 2]",
+            b'{"1": ["x"]}',
+            b'{"2": [{"iWine": "2"}]}',
+            b'["x"]',
+            b"\xff\xfe",
+            # json.loads raises ValueError and RecursionError for these two.
+            b'{"1": [{"iNote": "1", "score": ' + b"9" * 5000 + b"}]}",
+            b"[" * 200_000,
+        ],
+        ids=[
+            "not-json",
+            "list-of-int",
+            "note-not-an-object",
+            "note-without-inote",
+            "list-of-str",
+            "not-utf8",
+            "number-too-long",
+            "nested-too-deep",
+        ],
+    )
+    def test_corrupt_cache_returns_4_and_keeps_file(
         self, tmp_path, monkeypatch, capsys, content
     ):
         _serve(monkeypatch, SAMPLE_RSS)
         cache = tmp_path / "community_notes.json"
-        cache.write_text(content, encoding="utf-8")
+        cache.write_bytes(content)
         before = cache.read_bytes()
 
-        assert fcn.fetch_community_notes(FEED_URL, cache) == 1
+        assert fcn.fetch_community_notes(FEED_URL, cache) == 4
 
         assert cache.read_bytes() == before
         assert not cache.with_suffix(".tmp").exists()

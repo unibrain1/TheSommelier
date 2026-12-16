@@ -653,18 +653,37 @@ def test_community_feed_with_a_skipped_item_is_listed_in_the_success_ping(harnes
     assert list(cache) == ["200001"]
 
 
-def test_corrupt_community_cache_is_kept_and_listed_in_the_success_ping(harness):
+COMMUNITY_CORRUPT = (
+    "- WARNING: Community notes cache is corrupt — "
+    "repair or delete community_notes.json"
+)
+
+
+@pytest.mark.parametrize(
+    "corrupt",
+    [b'{"200001": [{"iNote": "1"', b'{"200001": ["x"]}'],
+    ids=["not-json", "bad-shape"],
+)
+def test_corrupt_community_cache_is_kept_and_listed_in_the_success_ping(
+    harness, corrupt
+):
     data = Path(harness.env["DATA_DIR"])
     data.mkdir(parents=True)
     cache = data / "community_notes.json"
-    corrupt = b'{"200001": [{"iNote": "1"'
     cache.write_bytes(corrupt)
 
     result, listed = _community_ping(harness)
 
     assert "not overwritten" in result.stderr
     assert cache.read_bytes() == corrupt
-    assert COMMUNITY_FAILED in listed
+    assert COMMUNITY_CORRUPT in listed
+    assert COMMUNITY_FAILED not in listed
+    # The plan step reads the same file and goes on without community notes.
+    assert "Traceback" not in result.stderr
+    assert (Path(harness.env["SITE_DIR"]) / "plan.json").is_file()
+    community = _status_feature(_status(harness), "community_notes")
+    assert community["result"] == "warning"
+    assert community["warnings"] == [COMMUNITY_CORRUPT.removeprefix("- ")]
 
 
 def test_fetch_sh_runs_locally(harness):
