@@ -340,6 +340,17 @@ def test_features_gives_the_logo_rule():
         assert part in section, part
 
 
+def test_digest_exit_5_is_documented():
+    rules = _text(".claude/rules/pipeline.md")
+    assert "5 for a send whose sent date it could not save" in rules
+    section = _section(_text("docs/features.md"), "## Healthchecks.io ping")
+    assert "the sent date is not saved" in section
+    assert (
+        "`Digest sent, but the sent date was not saved. The next scheduled run "
+        "can send it again.`" in section
+    )
+
+
 def test_the_old_file_warning_names_the_edge_builds():
     text = _text("docs/plan-configuration.md")
     assert "v4.0.0 pre-release (edge) builds used a `plan.yaml` file" in text

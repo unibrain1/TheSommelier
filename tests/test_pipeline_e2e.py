@@ -1000,6 +1000,36 @@ def test_send_digest_sh_partial_refusal_with_empty_file_pings_fixed_text(harness
     )
 
 
+def test_send_digest_sh_sent_date_not_saved_pings_the_cause(harness):
+    message = (
+        "Digest sent, but the sent date was not saved. The next scheduled run "
+        "can send it again. The SMTP server also refused 1 of 2 recipients. "
+        "Check container logs for details.\n"
+    )
+    _stub_send_digest(harness, 5, message)
+
+    result = harness.run("send_digest.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 5, _output(result)
+    assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
+    assert harness.server.posts[0][1] == message.strip()
+
+
+def test_send_digest_sh_sent_date_not_saved_with_empty_file_pings_fixed_text(
+    harness,
+):
+    _stub_send_digest(harness, 5)
+
+    result = harness.run("send_digest.sh", extra=_enable_digest_check(harness))
+
+    assert result.returncode == 5, _output(result)
+    assert harness.server.paths == [f"/{KEY_CANARY}/digest/fail"]
+    assert harness.server.posts[0][1] == (
+        "Digest sent, but the sent date was not saved. The next scheduled run "
+        "can send it again. Check container logs for details."
+    )
+
+
 @pytest.mark.parametrize(
     ("rc", "path", "body"),
     [

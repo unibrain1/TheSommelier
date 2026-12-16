@@ -22,8 +22,8 @@ fi
 rc=0
 # Only a run with no arguments (the scheduled run) pings. A manual run with
 # --dry-run or --force must not change the check. send_digest.py writes the
-# ping text for a partial refusal to this file, because only it knows the
-# counts.
+# ping text for exit 4 (a partial refusal) and exit 5 (sent date not saved)
+# to this file, because only it knows the counts.
 scheduled=0
 args=("$@")
 if [[ $# -eq 0 ]]; then
@@ -45,10 +45,14 @@ if [[ ${scheduled} -eq 1 ]]; then
     message="Digest send failed. Check container logs for details."
     if [[ ${rc} -eq 3 ]]; then
       message="Digest not sent: digest.json is not for today. The last sync did not finish, or it did not make a new digest."
-    elif [[ ${rc} -eq 4 ]]; then
+    elif [[ ${rc} -eq 4 || ${rc} -eq 5 ]]; then
       message="$(cat "${message_file}" 2>/dev/null || true)"
       if [[ -z "${message}" ]]; then
-        message="Digest sent, but the SMTP server refused some recipients. Check container logs for details."
+        cause="the SMTP server refused some recipients."
+        if [[ ${rc} -eq 5 ]]; then
+          cause="the sent date was not saved. The next scheduled run can send it again."
+        fi
+        message="Digest sent, but ${cause} Check container logs for details."
       fi
     fi
     python3 scripts/healthcheck.py --digest fail "${message}"
