@@ -4,6 +4,8 @@ set -euo pipefail
 # Expects: working directory set to project root, env vars already loaded
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"; }
+# An error goes to stderr, so a log reader can split it from progress lines.
+log_err() { log "$@" >&2; }
 
 # A degraded step logs a warning and the run goes on. The success ping counts
 # and lists the warnings, so a green ping does not hide a degraded run.
@@ -19,7 +21,8 @@ mark() {
   EVENTS+="$1"$'\t'"$2"$'\t'"${3:-}"$'\n'
 }
 # $1 = text, $2 = an optional feature. run_status.py puts each warning in the
-# run-level list, and a feature warning also in the row of the feature.
+# run-level list, and a feature warning also in the row of the feature when
+# the feature is on.
 add_warning() {
   WARNINGS=$((WARNINGS + 1))
   WARNING_TEXT+=$'\n'"- $1"
@@ -59,7 +62,7 @@ ping_on_failure() {
     # Before the ping, and with ||, so that a failed write still sends the ping.
     # The events go on stdin, not in argv. STEP is fixed text.
     printf '%s' "${EVENTS}" | python3 scripts/run_status.py failed "${STEP}" \
-      || log "ERROR: Status file write failed" >&2
+      || log_err "ERROR: Status file write failed"
     python3 scripts/healthcheck.py fail "Pipeline failed at step: ${STEP}. Check container logs for details."
   fi
 }
@@ -86,12 +89,14 @@ while IFS= read -r line; do
     add_warning "${line}"
   fi
 done <<< "${SETTINGS_ERR}"
-[[ ${SETTINGS_RC} -eq 0 ]] || { log "ERROR: Settings check failed"; exit 1; }
+[[ ${SETTINGS_RC} -eq 0 ]] || { log_err "ERROR: Settings check failed"; exit 1; }
 DATA_DIR=$(python3 scripts/settings.py get data_dir)
 SITE_DIR=$(python3 scripts/settings.py get site_dir)
 mkdir -p "${DATA_DIR}" "${SITE_DIR}"
-# A run that was killed in publish_ha_json or run_status.py leaves a temporary file here.
-rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.*
+# A run that was killed in publish_ha_json, run_status.py or generate_digest.py
+# leaves a temporary file here.
+rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.* \
+  "${SITE_DIR}/digest.json.tmp" "${SITE_DIR}/digest.html.tmp"
 
 # --- FETCH (scripted) ---
 CURL_TIMEOUTS=(--connect-timeout 15 --max-time 300)
@@ -154,12 +159,12 @@ else
   log "    Skipping menu calendar — menu feature is off"
 fi
 
-wait $PID_CT || { log "ERROR: CellarTracker inventory fetch failed"; exit 1; }
+wait $PID_CT || { log_err "ERROR: CellarTracker inventory fetch failed"; exit 1; }
 wait $PID_NOTES || warn "CellarTracker notes fetch failed — continuing without notes"
 wait $PID_FOOD || warn "CellarTracker food tags fetch failed — continuing without food tags"
 wait $PID_CONSUMED || warn "CellarTracker consumed fetch failed — continuing without consumed data"
 if [[ ${MENU_ON} -eq 1 ]]; then
-  wait "$PID_CAL" || { mark menu failed; log "ERROR: Google Calendar fetch failed — check GOOGLE_CALENDAR_ICS_URL"; exit 1; }
+  wait "$PID_CAL" || { mark menu failed; log_err "ERROR: Google Calendar fetch failed — check GOOGLE_CALENDAR_ICS_URL"; exit 1; }
 fi
 
 LINES=$(wc -l < "${DATA_DIR}/inventory.tsv" | tr -d ' ')
@@ -181,9 +186,9 @@ if [[ -s "${DATA_DIR}/consumed.tsv" ]]; then
   PID_CONSUMED_PARSE=$!
 fi
 
-wait $PID_INV || { log "ERROR: Inventory parse failed"; exit 1; }
+wait $PID_INV || { log_err "ERROR: Inventory parse failed"; exit 1; }
 if [[ ${MENU_ON} -eq 1 ]]; then
-  wait "$PID_MENU" || { mark menu failed; log "ERROR: Menu parse failed"; exit 1; }
+  wait "$PID_MENU" || { mark menu failed; log_err "ERROR: Menu parse failed"; exit 1; }
 fi
 if [[ -n "${PID_CONSUMED_PARSE:-}" ]]; then
   wait "$PID_CONSUMED_PARSE" || warn "Consumed parse failed — continuing without consumed data"
@@ -221,7 +226,7 @@ python3 scripts/generate_plan.py "${DATA_DIR}/inventory.json" "${DATA_DIR}/plan.
 if [[ ${PLAN_RC} -eq 3 ]]; then
   warn "Plan generation could not use the previous plan — changelog history or reused notes lost"
 elif [[ ${PLAN_RC} -ne 0 ]]; then
-  log "ERROR: Plan generation failed"
+  log_err "ERROR: Plan generation failed"
   exit 1
 fi
 
@@ -247,7 +252,7 @@ fi
 # --- COMPARE & PAIR (scripted) ---
 STEP="compare"
 log "==> Comparing inventory vs plan..."
-python3 scripts/compare.py "${DATA_DIR}/inventory.json" "${DATA_DIR}/plan.json" > "${DATA_DIR}/report.json" || { log "ERROR: Compare failed"; exit 1; }
+python3 scripts/compare.py "${DATA_DIR}/inventory.json" "${DATA_DIR}/plan.json" > "${DATA_DIR}/report.json" || { log_err "ERROR: Compare failed"; exit 1; }
 
 # --- ENRICH MENU (LLM — Claude Code CLI) ---
 # With the menu off there is no menu.json, so enrichment and pairing have no
@@ -270,7 +275,7 @@ if [[ ${MENU_ON} -eq 1 ]]; then
 
   STEP="pairing"
   log "==> Generating pairing suggestions..."
-  python3 scripts/pairing.py "${DATA_DIR}/menu.json" "${DATA_DIR}/plan.json" "${DATA_DIR}/inventory.json" "${DATA_DIR}/menu_enriched_full.json" > "${DATA_DIR}/pairing_suggestions.json" || { log "ERROR: Pairing failed"; exit 1; }
+  python3 scripts/pairing.py "${DATA_DIR}/menu.json" "${DATA_DIR}/plan.json" "${DATA_DIR}/inventory.json" "${DATA_DIR}/menu_enriched_full.json" > "${DATA_DIR}/pairing_suggestions.json" || { log_err "ERROR: Pairing failed"; exit 1; }
   mark menu ok
 fi
 

@@ -348,11 +348,15 @@ def fetch_community_notes(rss_url: str, cache_path: Path) -> int:
         print(f"ERROR: Failed to write community notes cache: {e}", file=sys.stderr)
         # The write error is the one to report. A failed cleanup must not
         # replace it with a traceback.
+        # No is_file() check first: it gives False on a permission error, and
+        # then the warning would not print.
         try:
-            if tmp_path.is_file():
-                tmp_path.unlink()
-        except OSError:
-            pass
+            tmp_path.unlink(missing_ok=True)
+        except OSError as cleanup_err:
+            print(
+                f"WARNING: Failed to remove {tmp_path.name}: {cleanup_err}",
+                file=sys.stderr,
+            )
         return 1
 
     total = sum(len(v) for v in cache.values())

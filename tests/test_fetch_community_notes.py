@@ -674,6 +674,33 @@ class TestFetchExitCodes:
             capsys.readouterr().err
         )
 
+    def test_failed_cleanup_prints_one_warning(self, tmp_path, monkeypatch, capsys):
+        _serve(monkeypatch, SAMPLE_RSS)
+        cache = tmp_path / "community_notes.json"
+        tmp = cache.with_suffix(".tmp")
+
+        def fail_replace(self, target):
+            raise OSError(errno.EIO, "replace failed")
+
+        def fail_unlink(self, missing_ok=False):
+            raise OSError(errno.EACCES, "unlink failed")
+
+        monkeypatch.setattr(type(tmp), "replace", fail_replace)
+        monkeypatch.setattr(type(tmp), "unlink", fail_unlink)
+        # is_file() gives False when stat() is refused. The warning must still print.
+        monkeypatch.setattr(type(tmp), "is_file", lambda self: False)
+
+        assert fcn.fetch_community_notes(FEED_URL, cache) == 1
+
+        err = capsys.readouterr().err
+        lines = err.splitlines()
+        # The write error comes first, and the cleanup failure does not hide it.
+        assert lines[0].startswith("ERROR: Failed to write community notes cache")
+        warnings = [line for line in lines if line.startswith("WARNING:")]
+        assert warnings == [
+            f"WARNING: Failed to remove {tmp.name}: [Errno 13] unlink failed"
+        ]
+
 
 class TestMain:
     def test_without_url_returns_1(self, tmp_path, monkeypatch, capsys):

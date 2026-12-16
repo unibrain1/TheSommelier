@@ -48,6 +48,30 @@ class TestBuildEmail:
         )
         assert "The Sommelier" in msg["Subject"]
 
+    @pytest.mark.parametrize("brk", ["\r", "\n", "\r\n", "\n\n"])
+    @pytest.mark.parametrize(
+        "make_digest",
+        [
+            lambda name: {
+                "wine": None,
+                "tonight": {"bottle": {"vintage": "2010", "wine": name}},
+            },
+            lambda name: {"wine": {"vintage": "2020", "name": name}},
+        ],
+        ids=["tonight", "weekly"],
+    )
+    def test_subject_replaces_line_breaks_with_one_space(self, make_digest, brk):
+        # The wine name comes from CellarTracker. A header with CR or LF can
+        # make the send fail. Keep the name ASCII: a non-ASCII subject is
+        # encoded and sends without the fix.
+        digest = make_digest(f"Ch{brk}Margaux")
+        msg = build_email(digest, "<html>body</html>", "from@test.com", ["to@test.com"])
+
+        assert "Ch Margaux" in msg["Subject"]
+        assert "\r" not in msg["Subject"]
+        assert "\n" not in msg["Subject"]
+        msg.as_string()
+
     def test_recipients_in_header(self):
         msg = build_email(
             {"wine": None},

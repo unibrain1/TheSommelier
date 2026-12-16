@@ -33,7 +33,6 @@ if "TZ" in os.environ:
 import plan_file
 import settings
 from fetch_community_notes import load_cache
-from generate_notes import valid_note
 from scoring import composite_score
 from wine_utils import (
     CURRENT_YEAR,
@@ -42,6 +41,7 @@ from wine_utils import (
     apply_default_windows,
     normalize,
     urgency_score,
+    valid_note,
 )
 
 # ---------------------------------------------------------------------------

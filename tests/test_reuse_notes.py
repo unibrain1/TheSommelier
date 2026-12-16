@@ -6,9 +6,11 @@ goes to one new week. usable_weeks() and usable_history() reject the parts of
 a live plan with a bad shape.
 """
 
+from pathlib import Path
+
 import pytest
 
-from generate_notes import MAX_NOTE_CHARS
+from wine_utils import MAX_NOTE_CHARS
 from generate_plan import reuse_notes, usable_history, usable_weeks
 
 
@@ -182,3 +184,12 @@ def test_usable_history_keeps_entries_with_a_usable_shape():
 @pytest.mark.parametrize("value", [None, 5, "history", {"date": "2026-11-09"}])
 def test_usable_history_of_a_value_that_is_not_a_list_is_empty(value):
     assert usable_history(value) == []
+
+
+def test_generate_plan_does_not_import_the_llm_step():
+    # The rules step must run with no import of the LLM step (generate_notes).
+    source = (
+        Path(__file__).resolve().parent.parent / "scripts" / "generate_plan.py"
+    ).read_text(encoding="utf-8")
+    assert "import generate_notes" not in source
+    assert "from generate_notes" not in source
