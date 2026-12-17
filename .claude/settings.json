@@ -31,6 +31,7 @@
       "Bash(flow-resolve-base-branch:*)",
       "Bash(flow-review-fingerprint:*)",
       "Bash(flow-run-key:*)",
+      "Bash(flow-unstarted-milestones:*)",
       "Bash(gh issue list:*)",
       "Bash(gh issue view:*)",
       "Bash(gh label list:*)",
