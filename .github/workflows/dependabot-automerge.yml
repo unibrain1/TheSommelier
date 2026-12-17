@@ -14,4 +14,4 @@ jobs:
       checks: read
       statuses: read
       actions: read
-    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@d8d3e140e658b0ce64075e60448409f0fee076f6 # v1.8.0
+    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@7e28d820ff237ba7651064eeedee54ceee0fac99 # v1.8.1
