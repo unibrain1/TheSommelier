@@ -11,7 +11,8 @@ backticks. The keys are in
 - verify: `SKIP=test-quick pre-commit run --all-files && .venv/bin/python -m pytest tests/ -q --tb=short`
 - plans: `docs/plans`
 - release_notes: `docs/releases/{version}.md`
-- private_paths: `.env scripts/plan_config.py config/plan.yaml config/holidays.yaml config/evolution_tracks.yaml docker-compose.override.yml`
+- private_paths: `.env scripts/plan_config.py config/plan.yaml config/holidays.yaml config/evolution_tracks.yaml docker-compose.override.yml docs/plans`
 - deploy: `Local deploy skill (.claude/skills/deploy, not in git)`
 - milestone_checks: `scripts/check-release-notes.sh`
 - release_checks: `scripts/check-release-notes.sh`
+- deploy_on: `image`
