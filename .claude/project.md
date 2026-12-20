@@ -16,3 +16,4 @@ backticks. The keys are in
 - milestone_checks: `scripts/check-release-notes.sh`
 - release_checks: `scripts/check-release-notes.sh`
 - deploy_on: `image`
+- family: `container-ghcr`
