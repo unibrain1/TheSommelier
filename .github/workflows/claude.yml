@@ -19,6 +19,6 @@ jobs:
       issues: write
       id-token: write
       actions: read
-    uses: unibrain1/devkit/.github/workflows/claude.yml@a407c4892db18bccd1714e98665b9893bb9db410 # v1.9.0
+    uses: unibrain1/devkit/.github/workflows/claude.yml@2fa74c4450260d47b471b26607ab09401e22672c # v1.9.1
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
