@@ -20,7 +20,7 @@ jobs:
       issues: read
       id-token: write
       checks: read
-    uses: unibrain1/devkit/.github/workflows/claude-review.yml@748041233bcc219478948be29b730b0bf2b04696 # v1.10.0
+    uses: unibrain1/devkit/.github/workflows/claude-review.yml@e4b9310e97a0cc666f23dbc5f279efe99f9f6f45 # v1.11.0
     with:
       pr_number: ${{ inputs.pr_number }}
     secrets:
