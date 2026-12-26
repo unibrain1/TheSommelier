@@ -1,8 +1,8 @@
 # Baseline caller from devkit (docs/baseline.md). It merges a Dependabot
-# PR after each required check passes (docs/ci-workflows.md). It never
-# merges an update of unibrain1/devkit: a person merges that PR at a
-# milestone boundary. Edit a caller only at a milestone boundary
-# (docs/design.html, section 8, "Rules that follow").
+# PR after each required check passes (https://github.com/unibrain1/ci,
+# docs/ci-workflows.md). It never merges an update of unibrain1/ci: a person
+# merges that PR at a milestone boundary. Edit a caller only at a milestone
+# boundary (devkit docs/design.html, section 8, "Rules that follow").
 name: Dependabot auto-merge
 on:
   pull_request:
@@ -14,4 +14,4 @@ jobs:
       checks: read
       statuses: read
       actions: read
-    uses: unibrain1/devkit/.github/workflows/dependabot-automerge.yml@04b2025f34bbcba057096342d70e633a815b3563 # v1.12.0
+    uses: unibrain1/ci/.github/workflows/dependabot-automerge.yml@728683e0fa009804b9de183dff98133145ed48af # v1.13.0
