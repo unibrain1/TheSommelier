@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
+from pairing import suggest_pairings
 
 from tests.helpers import (
     CONSUMED_HEADER,
@@ -34,6 +35,7 @@ from tests.helpers import (
     build_inventory_tsv,
     ha_rest_sensors,
 )
+from tests.test_suggest_pairings import _inventory_wine, _monday_str, _plan_week
 
 REPO = Path(__file__).resolve().parent.parent
 SHELL_SCRIPTS = (
@@ -1887,12 +1889,26 @@ def test_readme_sensor_attributes_exist_in_the_json(harness):
     site = Path(harness.env["SITE_DIR"])
     week = json.loads((site / "thisweek.json").read_text())
     # today.json holds one entry of pairing_suggestions.json, or a date and null.
-    # pairing.py adds suggested_bottle only when the score is poor or partial, so
-    # take the keys of all entries.
     suggestions = json.loads((site / "pairing_suggestions.json").read_text())[
         "suggestions"
     ]
-    meal_keys = set().union(*suggestions)
+    # pairing.py adds suggested_bottle only for a poor or partial score. The
+    # planned wines of the run change with the date, so a week can have no such
+    # score. One fixed poor pairing gives the key on each date.
+    poor = suggest_pairings(
+        [{"date": _monday_str, "meal": "Grilled Fish", "keywords": []}],
+        [_plan_week(name="Big Cabernet")],
+        [_inventory_wine("Sauvignon Blanc", "Sauvignon Blanc", wine_type="White")],
+        [
+            {
+                "date": _monday_str,
+                "meal": "Grilled Fish",
+                "enriched": {"protein": "fish", "preparation": "grilled"},
+            }
+        ],
+    )
+    assert "suggested_bottle" in poor[0], "the fixed pairing gave no other bottle"
+    meal_keys = set().union(*suggestions, *poor)
 
     sensors = ha_rest_sensors()
     assert [Path(s["resource"]).name for s in sensors] == [
