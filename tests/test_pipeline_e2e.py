@@ -1907,6 +1907,7 @@ def test_readme_sensor_attributes_exist_in_the_json(harness):
             }
         ],
     )
+    assert "suggested_bottle" in poor[0], "the fixed pairing gave no other bottle"
     meal_keys = set().union(*suggestions, *poor)
 
     sensors = ha_rest_sensors()
