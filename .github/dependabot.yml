@@ -68,3 +68,28 @@ updates:
     groups:
       stack:
         patterns: ["*"]
+
+  # The sample compose file for users names a released image. This entry moves
+  # it to each new release.
+  - package-ecosystem: docker-compose
+    directory: /examples
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: America/Los_Angeles
+    cooldown:
+      default-days: 7
+      exclude: ["unibrain1/*"]
+    commit-message:
+      prefix: chore(deps)
+
+  # docker-compose.yml builds the image here. It has no registry image to update.
+  # The limit of 0 only marks the folder as covered. Security updates still run.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 0
