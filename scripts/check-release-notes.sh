@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails while the release notes for the checked-out milestone still hold a
-# placeholder. The deploy steps (for example a Home Assistant change) are
-# manual, so a release must not ship before someone writes them down.
+# placeholder line: '_To be completed as issues land._' or
+# '_To be completed._'. The deploy steps (for example a Home Assistant change)
+# are manual, so a release must not ship before someone writes them down.
 #
 # .claude/project.md points milestone_checks (/flow:finish-milestone) and
 # release_checks (/flow:release-milestone) at this script. The flow commands
@@ -9,12 +10,13 @@
 # gives the version.
 #
 # Exit codes:
-#   0 = no placeholder
-#   1 = placeholder found (stderr names each section)
+#   0 = no placeholder line
+#   1 = placeholder line found (stderr names each section)
 #   2 = cannot check: not on a milestone/v* branch, or no release notes file
 set -euo pipefail
 
-PLACEHOLDER='_To be completed as issues land._'
+PLACEHOLDER_DRAFT='_To be completed as issues land._'
+PLACEHOLDER_SHORT='_To be completed._'
 
 TOPLEVEL="$(git rev-parse --show-toplevel)" || {
   echo "Not inside a git work tree. Cannot check the release notes." >&2
@@ -42,16 +44,24 @@ if [[ ! -f "$NOTES" ]]; then
   exit 2
 fi
 
-SECTIONS="$(awk -v p="$PLACEHOLDER" '
+# Match a whole line only: the notes can quote a placeholder in a longer line
+# (for example, the title of an issue about it).
+SECTIONS="$(awk -v draft="$PLACEHOLDER_DRAFT" -v short="$PLACEHOLDER_SHORT" '
   /^## / { section = substr($0, 4) }
-  index($0, p) { print "  - " (section == "" ? "(no section)" : section) }
+  {
+    line = $0
+    gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+  }
+  line == draft || line == short {
+    print "  - " (section == "" ? "(no section)" : section)
+  }
 ' "$NOTES" | sort -u)"
 
 if [[ -n "$SECTIONS" ]]; then
-  echo "${NOTES} still has the placeholder '${PLACEHOLDER}' in:" >&2
+  echo "${NOTES} still has a placeholder line ('${PLACEHOLDER_DRAFT}' or '${PLACEHOLDER_SHORT}') in:" >&2
   echo "$SECTIONS" >&2
   echo "Write the real steps in each section, then run the command again." >&2
   exit 1
 fi
 
-echo "${NOTES}: no placeholder."
+echo "${NOTES}: no placeholder line."
