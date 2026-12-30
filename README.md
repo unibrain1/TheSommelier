@@ -10,14 +10,14 @@ The Sommelier reads your [CellarTracker](https://www.cellartracker.com) cellar a
 
 ## Features
 
-- **Drinking plan** — One bottle a week for 52 weeks, ranked by drinking window, season, variety and CellarTracker rating. [How it works](docs/how-it-works.md)
+- **Drinking plan** — One bottle a week for 52 weeks, ranked by drinking window, season, variety and CellarTracker rating. [How it works](docs/architecture.md#how-wines-are-ranked)
 - **Seasons and holidays** — Light wines for spring and summer, bold reds for fall and winter, special bottles on your holidays. [Plan configuration](docs/plan-configuration.md)
-- **Food-wine pairing** — One suggestion from your cellar for each meal in your Google Calendar. [Pairing](docs/how-it-works.md#food-wine-pairing), [Menu plan](docs/menu.md)
+- **Food-wine pairing** — One suggestion from your cellar for each meal in your Google Calendar. [Pairing](docs/architecture.md#food-wine-pairing), [Menu plan](docs/menu.md)
 - **Claude tasting notes** — A short note for each bottle. Use your Claude subscription or an API key. [Claude login](docs/features.md#claude-login)
 - **Morning digest** — An email that names the wine to open with today's meal. [Digest email](docs/features.md#morning-digest-email)
 - **Home Assistant** — REST sensors for the wine of the week and today's pairing. [Home Assistant](docs/home-assistant.md)
 - **Healthchecks.io** — Each sync pings your check. [Healthchecks.io ping](docs/features.md#healthchecksio-ping)
-- **Status tab** — A page that shows how the last sync went and which features are on. [Status page](docs/features.md#status-page)
+- **Status tab** — A page that shows how the last sync went and which features are on. [Status page](docs/operations.md#status-page)
 
 ## Quick Start
 
@@ -82,10 +82,9 @@ docker compose down && docker compose up -d
 | Page | Content |
 | --- | --- |
 | [Configuration](docs/configuration.md) | Flag and secret rules, a table of every environment variable, and 1Password. |
-| [Optional features](docs/features.md) | Schedules, digest email, Claude notes and login, community notes, Healthchecks.io, health check. |
+| [Optional features](docs/features.md) | Menu pairing, digest email, Claude notes and login, community notes, Healthchecks.io. |
 | [Home Assistant](docs/home-assistant.md) | REST sensors for the wine of the week and today's pairing. |
 | [Menu plan](docs/menu.md) | Get your meal plan from Google Calendar, and write entries for the best pairings. |
 | [Plan configuration](docs/plan-configuration.md) | Holidays in `holidays.yaml` and evolution tracks in `evolution_tracks.yaml`. |
-| [The container](docs/the-container.md) | The sync, your files, and the health check. |
-| [How it works](docs/how-it-works.md) | The sync steps, the ranking of wines, and the pairing. |
-| [Run from a checkout](docs/running-from-a-checkout.md) | Develop, or build the image yourself. |
+| [Operations](docs/operations.md) | Schedules, image tags, status page, health check, alerts, and symptoms with their fixes. |
+| [Architecture](docs/architecture.md) | The sync steps, the ranking of wines, the pairing, and how to work on the code. |

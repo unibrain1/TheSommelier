@@ -52,7 +52,7 @@ The kind tells where the value goes when you use `compose.yaml`. Put a `secret` 
 | `HEALTHCHECK_URL` | none | For the ping | secret | Healthchecks.io. The full ping URL of the check. It holds the key. On when the URL is set. With `http://`, each sync logs a warning. |
 | `HEALTHCHECK_DIGEST_URL` | none | No | secret | Healthchecks.io. The full ping URL of a second check for the scheduled digest send. It holds the key. When set, the digest send pings this check, not `HEALTHCHECK_URL`. With `http://`, each sync logs a warning. |
 | `HA_ENABLED` | off | No | flag | Home Assistant. Only `true`, `1` or `yes` turns on the Home Assistant data. |
-| `HEALTH_MAX_AGE_MINUTES` | `600` | No | plain | Container health check. Docker marks the container as unhealthy when the plan is older than this many minutes. |
+| `HEALTH_MAX_AGE_MINUTES` | `600` | No | plain | Container health check. Docker marks the container as unhealthy when the plan is older than this many minutes. See [Container health check](operations.md#container-health-check). |
 
 ## Keep secrets in 1Password
 

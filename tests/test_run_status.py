@@ -389,8 +389,8 @@ def test_no_secret_value_is_in_the_reason_of_an_incomplete_feature(site, monkeyp
     assert "SECRET-canary" not in json.dumps(status)
 
 
-def test_features_doc_lists_every_feature_in_settings_order():
-    doc = (PIPELINE.parent / "docs" / "features.md").read_text(encoding="utf-8")
+def test_operations_doc_lists_every_feature_in_settings_order():
+    doc = (PIPELINE.parent / "docs" / "operations.md").read_text(encoding="utf-8")
     line = next(
         x for x in doc.splitlines() if x.startswith("- One row for each feature:")
     )
@@ -618,7 +618,7 @@ def test_next_run_after_the_skipped_hour_is_the_next_day(next_run):
 @pytest.mark.xfail(
     strict=True,
     raises=AssertionError,
-    reason="cronsim follows Debian cron on DST nights (docs/features.md, next_run)",
+    reason="cronsim follows Debian cron on DST nights, so next_run can differ from supercronic",
 )
 @pytest.mark.parametrize(
     ("at", "schedule", "expected"),

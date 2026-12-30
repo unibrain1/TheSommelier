@@ -4,7 +4,7 @@ How to get your meal plan from Google Calendar into The Sommelier, and how to wr
 
 [Back to the README](../README.md)
 
-The sync reads your meal plan from a Google Calendar through its secret `.ics` URL. It finds food words in each event and uses them to suggest a wine. [How it works](how-it-works.md#food-wine-pairing) explains the results.
+The sync reads your meal plan from a Google Calendar through its secret `.ics` URL. It finds food words in each event and uses them to suggest a wine. [Architecture](architecture.md#food-wine-pairing) explains the results.
 
 The calendar is optional. [Menu pairing](features.md#menu-pairing) tells what happens without it.
 
