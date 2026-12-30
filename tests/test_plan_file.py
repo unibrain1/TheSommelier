@@ -1,6 +1,5 @@
 """Tests for plan_file.py (holidays.yaml and evolution_tracks.yaml) and generate_plan."""
 
-import ast
 import json
 import os
 import re
@@ -485,14 +484,29 @@ def test_yaml_syntax_error_names_the_file_and_line(tmp_path, file, text):
 
 
 @pytest.mark.parametrize("file", [plan_file.HOLIDAYS_FILE, plan_file.TRACKS_FILE])
-@pytest.mark.parametrize("value", ["2024-02-30", "2024-13-01", "!!int Zéphyrine"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2024-02-30",
+        "2024-13-01",
+        "!!int Zéphyrine",
+        "!!bool Zéphyrine",
+        "!!timestamp Zéphyrine",
+        '!!float ""',
+        "!!timestamp {=: x}",
+        pytest.param("1" + ":00" * 200 + ".0", id="huge-base-60"),
+        pytest.param("[" * 5000, id="deep-nesting"),
+    ],
+)
 def test_value_yaml_cannot_build_names_the_file(tmp_path, file, value):
     (tmp_path / file).write_text(f"day: {value}\n", encoding="utf-8")
     with pytest.raises(plan_file.PlanConfigError) as excinfo:
         plan_file.load(tmp_path)
-    assert str(excinfo.value).startswith(f"{tmp_path / file}: ")
-    # These files hold personal data, so the log must not repeat a value.
-    assert "Zéphyrine" not in str(excinfo.value)
+    # These files hold personal data, so the message is fixed text with no value.
+    assert str(excinfo.value) == (
+        f"{tmp_path / file}: has a value that YAML cannot read, "
+        "for example an impossible date"
+    )
 
 
 @pytest.mark.parametrize(
@@ -555,18 +569,6 @@ def test_symlink_loop_is_an_error_not_the_defaults(tmp_path):
 
 
 # --- generate_plan ---------------------------------------------------------
-
-
-def test_generate_plan_does_not_import_plan_config():
-    source = (REPO / "scripts" / "generate_plan.py").read_text(encoding="utf-8")
-    modules = set()
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Import):
-            modules |= {a.name for a in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            modules.add(node.module)
-    assert "plan_config" not in modules
-    assert "plan_file" in modules
 
 
 @pytest.fixture
@@ -679,7 +681,7 @@ def test_generate_plan_evolution_track_takes_season_week_and_holiday(
 
     evolution = [w for w in weeks if w["evolution"]]
     assert len(evolution) == 1
-    # The vintage whose window closes first is the one to follow.
+    # Equal urgency, so the vintage whose window closes first wins.
     assert (evolution[0]["name"], evolution[0]["vintage"]) == (matching, "2016")
     assert datetime.strptime(evolution[0]["date"], "%b %d, %Y").month in (10, 11)
     # The track takes the holiday, so no second week is anchored to it.

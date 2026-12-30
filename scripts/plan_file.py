@@ -39,7 +39,7 @@ _LEAP_YEAR = 2024
 
 
 class PlanConfigError(ValueError):
-    """A plan file is not valid. The message names the file and the field."""
+    """A plan file is not valid. The message names the file, and a bad field."""
 
 
 @dataclass(frozen=True)
@@ -170,8 +170,17 @@ def _read(path: Path) -> object:
         raise PlanConfigError(f"not valid YAML{line}") from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise PlanConfigError(f"cannot read the file ({exc})") from exc
-    except ValueError as exc:
-        # The text of the error can hold a value from this personal file.
+    # PyYAML raises these, not YAMLError, for a bad date, a bad tag or deep
+    # nesting. Their text can hold a value from this personal file.
+    except (
+        AttributeError,
+        IndexError,
+        KeyError,
+        OverflowError,
+        RecursionError,
+        TypeError,
+        ValueError,
+    ) as exc:
         raise PlanConfigError(
             "has a value that YAML cannot read, for example an impossible date"
         ) from exc
