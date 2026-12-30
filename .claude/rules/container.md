@@ -10,7 +10,7 @@ Production runs in Docker on the owner's homelab server. The commands to restart
 
 Two compose files:
 
-- `examples/compose.yaml` is for a user with no checkout. It uses the image `ghcr.io/unibrain1/thesommelier:X.Y.Z` and lists every compose option and every env variable with a comment. A test keeps its variable list in step with the code.
+- `examples/compose.yaml` is for a user with no checkout. It uses the image `ghcr.io/unibrain1/thesommelier:X.Y.Z` and lists every compose option and every user setting with a comment. A test keeps its variable list in step with the code.
 - `docker-compose.yml` builds the image from a checkout (`build: .`). It is generic. Host settings (DNS, port, Traefik labels and network) go in the gitignored `docker-compose.override.yml`. The sample is `docker-compose.override.yml.sample`. Production does not use a checkout. It runs the published image from the HomeLab stack `services/the-sommelier/`.
 
 `.github/workflows/publish-image.yml` calls the shared workflow `container-image.yml` of `unibrain1/ci` (v1.14.1, pinned by commit SHA). The shared workflow runs hadolint, builds the image and runs `scripts/smoke-test.sh`. It builds for amd64 and arm64.
@@ -25,7 +25,7 @@ The release commit must be on `main`. The run fails if the version tag exists. I
 
 `.github/workflows/ci.yml` (devkit Family B) runs on each pull request and on a push to `main` or `milestone/**`. Its `App` job runs the lint (`pre-commit run --all-files`, without the `test-quick` hook) and the full pytest suite. The `docker-tests` job builds the image and runs `tests/test_docker_image.py` with `SOMMELIER_DOCKER_TESTS=1`. `.github/workflows/secrets-scan.yml` runs the devkit trufflehog scan on each pull request and on a push to `main`.
 
-The morning digest embeds `site/logo.png`. The script looks for it in the code folder, not in `SITE_DIR`. If the file is missing, the digest uses `SITE_URL` + `/logo.png`. If `SITE_URL` is not set, or is not an `http://` or `https://` URL, the digest has no logo and logs a warning. `SITE_URL` is optional and goes in `.env`.
+The morning digest embeds `site/logo.png`. The script looks for it in the code folder, not in `SITE_DIR`. If the file is missing, the digest uses `SITE_URL` + `/logo.png`. If `SITE_URL` is not set, or is not an `http://` or `https://` URL, the digest has no logo and logs a warning. `SITE_URL` is optional. It is a plain value: set it in `compose.yaml`, or in `.env` for `docker-compose.yml` and `fetch.sh`.
 
 The image holds the code. The container runs no `git` and no `pip install`. It does not update itself.
 A code change needs a new image. With the published image, change the image tag, then run `docker compose pull`, then `docker compose down` and `up`. From a checkout, rebuild with `docker compose build`, then `docker compose down` and `up`.

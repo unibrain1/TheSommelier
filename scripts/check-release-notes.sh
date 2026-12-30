@@ -5,7 +5,7 @@
 # are manual, so a release must not ship before someone writes them down.
 #
 # .claude/project.md points milestone_checks (/flow:finish-milestone) and
-# release_checks (/flow:release-milestone) at this script. The flow commands
+# release_checks (/flow:ship-milestone) at this script. The flow commands
 # pass no version, but both run on milestone/<version>, so the branch name
 # gives the version.
 #

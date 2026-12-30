@@ -41,7 +41,7 @@ The sync builds the schedule again from scratch each time. CellarTracker is the 
 | CellarTracker inventory | Bottles, varieties, scores, drinking windows, quantities | The run stops. |
 | CellarTracker notes and food tags | Your tasting notes and food pairings | The run continues with a warning. |
 | CellarTracker consumption history | The bottles that you drank | The run continues with a warning. |
-| CellarTracker community notes feed | Notes of other users | The run continues. |
+| CellarTracker community notes feed | Notes of other users | With the feature on, the run continues with a warning. |
 | Google Calendar `.ics` URL | Your menu | With the feature off, no pairings. With the feature on, a failed fetch stops the run. |
 | Claude | Tasting notes and food details | No new notes, and keyword matching for new meals. |
 
@@ -52,6 +52,7 @@ The shell scripts:
 - `pipeline.sh` holds the sync steps. `fetch.sh` (checkout) and `fetch_docker.sh` (container) run it.
 - `entrypoint.sh` starts the web server and the schedules in the container. `sync.sh` runs one sync under a lock.
 - `send_digest.sh` sends the digest email.
+- `scripts/smoke-test.sh` checks a new image before it gets a tag. `scripts/check-release-notes.sh` checks the release notes before a release.
 
 The Python scripts in `scripts/`:
 

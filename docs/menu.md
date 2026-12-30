@@ -35,7 +35,7 @@ Add meal events to any Google Calendar. Name each event after the meal, for exam
    https://calendar.google.com/calendar/ical/...%40group.calendar.google.com/private-.../basic.ics
    ```
 
-5. Add it to your `.env` as `GOOGLE_CALENDAR_ICS_URL`. Keep it private.
+5. Add it to your `.env` as `GOOGLE_CALENDAR_ICS_URL`. Keep it private. With the published image, also remove the `# ` from the `GOOGLE_CALENDAR_ICS_URL` line in `compose.yaml`.
 
 ## Write menu entries
 
@@ -44,7 +44,7 @@ Add meal events to any Google Calendar. Name each event after the meal, for exam
 | **Title** | `Grilled Lamb Chops` |
 | **Description** (optional) | `Italian style, with risotto` |
 
-The sync reads both the title and the description, so you can be brief.
+The sync reads both the title and the description, so you can be brief. With Claude on, Claude reads only the title, so put the protein and the method there.
 
 - **Lead with the protein**: "Salmon with asparagus" works, "Dinner" doesn't
 - **Add cuisine when relevant**: "Thai green curry" triggers different pairings than just "curry"
@@ -62,4 +62,4 @@ These are some examples. The full list is in [`scripts/wine_keywords.py`](../scr
 
 ### Not supported
 
-The sync does not match side dishes that stand alone as an entry, or desserts.
+The sync has no special rule for side dishes or desserts. It looks for food words in each entry, so an entry such as "Caesar salad" gets a pairing.

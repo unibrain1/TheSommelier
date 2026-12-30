@@ -27,7 +27,7 @@ If you change `SYNC_SCHEDULE`, change the Healthchecks.io check (see [Alerts](#a
 
 ## Get new tasting notes
 
-A sync gives the old notes to the weeks of the same wine and marks, lowest week first. So a note can move to an earlier week. A week that gets no old note gets a new one in that sync, if Claude is on. To get new notes, remove the `note` values from the live `/data/site/plan.json`. This is the one permitted hand edit of that file. To get new notes for one wine, remove all of the `note` values of that wine. Or delete that file. This also clears the changelog history, and until a sync completes, the site shows no plan and the container is unhealthy. After either change, start a sync with `docker compose run --rm run-now`.
+A sync gives the old notes to the weeks of the same wine and marks, lowest week first. So a note can move to an earlier week. A week that gets no old note gets a new one in that sync, if Claude is on. To get new notes, remove the `note` values from the live `/data/site/plan.json`. This is the one permitted hand edit of that file. To get new notes for one wine, remove all of the `note` values of that wine. To get all notes new, you can also delete `plan.json`. This also clears the changelog history, and until a sync completes, the site shows no plan and the container is unhealthy. After either change, start a sync with `docker compose run --rm run-now`.
 
 ## Image tags
 
