@@ -4,7 +4,7 @@ What each optional feature does, and how to turn it on.
 
 [Back to the README](../README.md)
 
-Each section tells what the feature does and how to turn it on. The flag rules and the secret rule are in [Configuration](configuration.md). Its [table](configuration.md#environment-variables) lists every key, with the default and the kind. To run the container from day to day, see [Operations](operations.md).
+Each section tells what the feature does and how to turn it on. The flag rules and the secret rule are in [Configuration](configuration.md). Its [table](configuration.md#environment-variables) lists the keys that you set, with the default and the kind. To run the container from day to day, see [Operations](operations.md).
 
 ## Menu pairing
 

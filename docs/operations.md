@@ -60,7 +60,7 @@ If the page cannot read `/version.json`, the footer shows `unknown`. A `bash fet
 
 The site has a **Status** tab (`status.html`). It shows how the last sync went, and which features are on. Use it to check a run without the container logs or Healthchecks.io.
 
-Each sync writes `status.json` to the site folder. A sync that stops, or that `kill` or Ctrl-C stops, also writes it, so the page shows a failed run too. For a signal, the file comes when the current step ends. There are two exceptions. A container stop (`docker compose down`) does not signal the sync, so the page keeps the run before it. A sync that stops at the settings check before the site folder exists (for example a first `run-now` on a new volume) writes no file. The page shows:
+Each sync writes `status.json` to the site folder. A sync that stops, or that `kill` or Ctrl-C stops, also writes it, so the page shows a failed run too. For a signal, the file comes when the current step ends. Some stops write no file, so the page keeps the run before it. A container stop (`docker compose down`) does not signal the sync. A forced stop of the sync itself (`kill -9`, for example when memory runs out) ends it at once. A sync that stops at the settings check writes no file if the site folder does not exist yet. The page shows:
 
 - The result of the run (`ok`, `warning` or `failed`), its time, and the step that stopped a failed run.
 - One row for each feature: `digest`, `claude`, `community_notes`, `healthcheck`, `healthcheck_digest`, `menu` and `home_assistant`. A row has the on/off state, the reason, the result, and the warnings of the feature. The reason tells why a feature is off. For an on `claude` feature, it gives the login mode.
@@ -71,7 +71,7 @@ The result of a feature is one of these values:
 | Result | Meaning |
 | --- | --- |
 | `ok` | The feature ran with no warning. |
-| `warning` | The feature ran, but a part of it failed. The run went on. |
+| `warning` | A part of the feature failed or did not run. The run went on. |
 | `failed` | The run stopped in a step of the feature. For `menu`, a stop in the calendar fetch or the menu parse also counts. |
 | `off` | The feature is off. |
 | `not run` | The feature is on, but the sync did not run it. The run stopped before its step, or the feature does not run in the sync. |
@@ -88,7 +88,7 @@ The file holds no secret, URL or token. A reason names a setting, never its valu
 
 Docker marks the container as unhealthy when the site stops responding or when the plan is old. `HEALTH_MAX_AGE_MINUTES` sets how many minutes old the plan may be. It is a plain value. The default is `600`.
 
-The check runs every 60 s. A failed check does not count during the first 15 minutes after the start. After that, 3 failed checks in a row mark the container as unhealthy. `docker inspect` shows the `UNHEALTHY:` line of the last checks. The `run-now` service has no health check.
+The check runs every 60 s. In the first 15 minutes after the start, a failed check does not count until one check succeeds. After that, 3 failed checks in a row mark the container as unhealthy. `docker inspect` shows the `UNHEALTHY:` line of the last checks. The `run-now` service has no health check.
 
 ## Alerts
 
@@ -105,7 +105,7 @@ Healthchecks.io accepts only one cron expression. The 22:00 run sends one extra 
 
 The success ping body starts with `Pipeline completed successfully.` It has the `Bottles`, `Weeks planned` and `Time` lines. It has a line `Warnings: N`, where N is the number of warnings in the run. If N is greater than 0, the ping lists each warning line below the count. The warning lines hold no secret values.
 
-The sync counts a warning when an optional step fails. It also counts each `WARNING:` line of the settings check. An example is a feature that is off because some of its settings are missing or not valid. A feature with no settings at all adds a warning only when its flag has a value that is not valid.
+The sync counts a warning when an optional step fails. It also counts each `WARNING:` line of the settings check. An example is a feature that is off because some of its settings are missing or not valid. In the settings check, a feature with no settings at all adds a warning only when its flag has a value that is not valid, or when a removed flag is set.
 
 A failed run pings `HEALTHCHECK_URL` with `/fail` added. It sends the body `Pipeline failed at step: <step>. Check container logs for details.` The body holds no secret.
 
@@ -133,8 +133,8 @@ Read the log with `docker compose logs the-sommelier`. A step name, such as `fet
 | `ERROR: Settings check failed`, step `settings` | A required variable is missing, starts with `op://` or holds a control character, or a folder path starts with `op://`. The line before it names the variable. | Set the variable that the log names. |
 | `ERROR: CellarTracker inventory fetch failed`, step `fetch` | CellarTracker did not answer, or it gave an HTTP error. The `curl` line in the log gives the cause. | Check the network and `USERNAME` and `PASSWORD`. The next sync tries again. |
 | `ERROR: Google Calendar fetch failed — check GOOGLE_CALENDAR_ICS_URL`, step `fetch` | The calendar URL is wrong, or Google did not answer. | Copy the secret `.ics` address again. See [Menu plan](menu.md#getting-the-calendar-ics-url). |
-| `ERROR: Inventory parse failed` or `ERROR: Menu parse failed`, step `parse` | The downloaded file could not be read. The lines before give the error. | Read the error. For the inventory, check `USERNAME` and `PASSWORD`. For the menu, check the calendar URL. |
-| `ERROR: Plan generation failed`, step `plan` | A plan file is not valid, or there are too few bottles for 52 weeks. | For a line `Error:` with a file and a field, fix that field. See [Plan configuration](plan-configuration.md). For `Ran out of schedulable bottles`, the cellar has too few bottles that the plan can use. |
+| `ERROR: Inventory parse failed` or `ERROR: Menu parse failed`, step `parse` | The downloaded file could not be read. The lines before give the error. | Read the error. For the menu, check the calendar URL. |
+| `ERROR: Plan generation failed`, step `plan` | A plan file is not valid, or there are too few bottles for 52 weeks. | For a line `Error:` with a file and a field, fix that field. See [Plan configuration](plan-configuration.md). For `Ran out of schedulable bottles`, the cellar has too few bottles that the plan can use, or CellarTracker did not send your inventory. Check `inventory.tsv` in the data folder, then `USERNAME` and `PASSWORD`. |
 | `ERROR: Compare failed`, step `compare`, or `ERROR: Pairing failed`, step `pairing` | The script stopped with an error. | Read the error before the line. Report it if the next sync also fails. |
 | Fail ping for step `community notes`, `notes`, `menu enrichment`, `publish`, `home assistant` or `digest` | A signal stopped the sync, or the step had an error that the sync does not expect, such as a full disk. | Read the log. Check the disk space and the volume. Then start a sync with `docker compose run --rm run-now`. |
 | `ERROR: Status file write failed`, or the warning `Status file write failed` | The sync could not write `status.json`, and it removed the old file. | Check the disk space and the owner of the volume. |

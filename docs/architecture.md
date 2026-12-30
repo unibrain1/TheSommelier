@@ -9,7 +9,7 @@ How the sync builds the plan, how it ranks wines, how it pairs wine with food, a
 `pipeline.sh` runs these steps in order:
 
 1. Check the settings.
-2. Fetch your CellarTracker inventory, notes, food tags and consumption history. If the menu feature is on, also fetch your Google Calendar menu. If it is off, remove the menu and pairing files of earlier runs.
+2. Fetch your CellarTracker inventory, notes, food tags and consumption history. If the menu feature is on, also fetch your Google Calendar menu. If it is off, remove the menu and pairing suggestion files of earlier runs.
 3. Read the inventory, the consumption history and the menu into JSON files.
 4. If the community notes feature is on, fetch the CellarTracker community notes. If it is off, check the saved notes file.
 5. Build a 52-week plan from drinking windows, seasons, evolution tracks and holidays. Copy the tasting note of each week from the last plan when the week holds the same wine with the same urgent, evolution and occasion marks.
@@ -91,8 +91,8 @@ The sync ranks the bottles in your cellar and schedules one wine for each of 52 
 
 This part matters most. It compares the current year with the drinking window from CellarTracker.
 
-- **Past peak.** The wine is fading. This part ranks it first, and more so the further it is past its window.
-- **In the window.** The rank from this part rises to the middle of the window and then falls. Wines that expire soon still get an early week, because of the [scheduling order](#scheduling-order).
+- **Past peak.** The wine is fading. This part ranks it first, and more so for each year past its window, up to 6 years.
+- **In the window.** The rank from this part rises to the middle of the window and then falls. The [scheduling order](#scheduling-order) gives the first 16 weeks to wines that are past peak or expire soon. If there are more of these wines than free weeks, some come later.
 - **Before the window.** The wine is not ready. This part ranks it low, and lowest when it is 3 or more years from its window.
 
 When CellarTracker gives a wine no window at all, the plan uses a default window:
@@ -140,6 +140,7 @@ Evolution tracks and holidays reserve their weeks first. See [Plan configuration
 The plan never schedules some bottles, even if they score well:
 
 - **Long-agers.** A wine that is more than 2 years from its drinking window waits.
+- **Far end year.** A wine with no start year and an end year more than 2 years ahead waits.
 - **Many bottles.** If you have 3 or more bottles of one wine, the plan holds back 2 of them.
 
 ## Food-wine pairing

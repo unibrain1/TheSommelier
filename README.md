@@ -81,7 +81,7 @@ docker compose down && docker compose up -d
 
 | Page | Content |
 | --- | --- |
-| [Configuration](docs/configuration.md) | Flag and secret rules, a table of every environment variable, and 1Password. |
+| [Configuration](docs/configuration.md) | Flag and secret rules, a table of the environment variables that you set, and 1Password. |
 | [Optional features](docs/features.md) | Menu pairing, digest email, Claude notes and login, community notes, Healthchecks.io. |
 | [Home Assistant](docs/home-assistant.md) | REST sensors for the wine of the week and today's pairing. |
 | [Menu plan](docs/menu.md) | Get your meal plan from Google Calendar, and write entries for the best pairings. |

@@ -1,6 +1,6 @@
 # Configuration
 
-How The Sommelier reads its settings, and a table of every environment variable.
+How The Sommelier reads its settings, and a table of the environment variables that you set.
 
 [Back to the README](../README.md)
 
