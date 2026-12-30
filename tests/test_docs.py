@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 import settings
+from wine_keywords import ALL_KEYWORDS
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -183,6 +184,43 @@ def test_every_env_variable_is_a_row_of_the_configuration_table():
     assert sorted(rows - _code_env_names()) == []
     # An internal variable is not a user setting.
     assert sorted(rows & INTERNAL_VARS) == []
+
+
+def _env_table_rows(text: str) -> list[str]:
+    """Return the variable names that start a table row."""
+    names = re.findall(r"^\|\s*`?([A-Z][A-Z0-9_]+)`?\s*\|", text, re.M)
+    return [name for name in names if name in _user_settings()]
+
+
+def test_only_the_configuration_page_has_an_env_variable_table():
+    pages = ["README.md"]
+    pages += [p.relative_to(REPO).as_posix() for p in (REPO / "docs").glob("*.md")]
+    found = {page: rows for page in pages if (rows := _env_table_rows(_text(page)))}
+
+    assert list(found) == ["docs/configuration.md"]
+    rows = found["docs/configuration.md"]
+    assert len(rows) == len(set(rows)), "a variable has two rows"
+
+
+def test_the_kind_column_matches_the_compose_sample():
+    section = _section(_text("docs/configuration.md"), "### Environment variables")
+    kinds = dict(
+        re.findall(r"^\| `([A-Z][A-Z0-9_]+)` \|[^|]*\|[^|]*\| (\w+) \|", section, re.M)
+    )
+    # A secret is a line that reads its value from the host or from .env.
+    secrets = set(
+        re.findall(
+            r'^\s*#?\s?([A-Z][A-Z0-9_]+): "\$\{\1\b',
+            _text("examples/compose.yaml"),
+            re.M,
+        )
+    )
+
+    assert set(settings.REQUIRED) <= secrets
+    assert set(kinds) == _user_settings()
+    assert {name for name, kind in kinds.items() if kind == "secret"} == secrets
+    assert {name for name, kind in kinds.items() if kind == "flag"} == {"HA_ENABLED"}
+    assert set(kinds.values()) == {"secret", "plain", "flag"}
 
 
 def test_the_configuration_table_marks_only_the_required_variables_as_required():
@@ -393,6 +431,39 @@ def test_every_relative_link_and_anchor_resolves(name):
         ):
             bad.append(f"bad anchor {link}")
     assert bad == []
+
+
+# menu.md and configuration.md hold the content of these pages now.
+REMOVED_PAGES = ("menu-plan.md", "menu-guide.md", "suggestions.md")
+
+
+@pytest.mark.parametrize("page", REMOVED_PAGES)
+def test_no_current_file_names_a_removed_page(page):
+    # The link test does not read the samples, for example .env.sample.
+    names = _current_files()
+    assert {".env.sample", "README.md", "docs/menu.md"} <= set(names)
+
+    assert not (REPO / "docs" / page).exists()
+    assert [name for name in names if page in _text(name)] == []
+
+
+def test_the_example_food_words_are_keywords():
+    section = _section(_text("docs/menu.md"), "### Recognized food words")
+    groups = re.findall(r"^- \*\*[^*]+\*\*: (.+)$", section, re.M)
+    words = {word.strip() for group in groups for word in group.split(",")}
+
+    assert len(groups) == 3
+    assert sorted(words - ALL_KEYWORDS) == []
+    assert "](../scripts/wine_keywords.py)" in section
+
+
+def test_the_readme_lists_the_status_tab_and_only_user_pages():
+    text = _text("README.md")
+
+    features = _section(text, "## Features")
+    assert "- **Status tab**" in features
+    assert "](docs/features.md#status-page)" in features
+    assert "CLAUDE.md" not in _section(text, "## Documentation")
 
 
 def test_the_link_checker_finds_a_broken_link(tmp_path):

@@ -1,10 +1,10 @@
 # Optional features
 
-What each optional feature does, how to turn it on, and the keys that it uses.
+What each optional feature does, and how to turn it on.
 
 [Back to the README](../README.md)
 
-Each section lists what the feature does, how to turn it on, and its keys. The flag rules and the secret rule are in [Configuration](configuration.md). The [table](configuration.md#environment-variables) lists every key.
+Each section tells what the feature does and how to turn it on. The flag rules and the secret rule are in [Configuration](configuration.md). Its [table](configuration.md#environment-variables) lists every key, with the default and the kind.
 
 ## Scheduling
 
@@ -12,19 +12,15 @@ The sync runs at the times in `SYNC_SCHEDULE`. The digest email has its own sche
 
 A scheduled sync that starts while another sync runs is skipped. The log shows `Skipping sync: another sync holds /tmp/sync.lock`, and the skipped run sends no ping.
 
-To change a schedule, remove the `# ` from its line in `compose.yaml` and edit the value. All three keys are plain values.
+To change a schedule, remove the `# ` from its line in `compose.yaml` and edit the value. The `TZ` line is on already, so only edit its value. `SYNC_SCHEDULE` takes one or more cron expressions, separated by `;`.
 
-| Key | Default |
-| --- | --- |
-| `SYNC_SCHEDULE` | `*/30 6-21 * * *;0 22 * * *` (one or more cron expressions, separated by `;`) |
-| `DIGEST_SEND_SCHEDULE` | `0 8 * * *` |
-| `TZ` | `America/Los_Angeles` in `compose.yaml` |
+The [configuration table](configuration.md#environment-variables) gives the defaults.
 
 If you change `SYNC_SCHEDULE`, change the Healthchecks.io check and the Home Assistant `scan_interval` (see [Home Assistant](home-assistant.md)) to match.
 
 ## Menu pairing
 
-The sync reads your meal plan from a Google Calendar and suggests a wine from your cellar for each meal. See [Menu plan setup](menu-plan.md).
+The sync reads your meal plan from a Google Calendar and suggests a wine from your cellar for each meal. See [Menu plan](menu.md).
 
 It turns on when `GOOGLE_CALENDAR_ICS_URL` is set to a valid `http://` or `https://` URL. It has no flag. To turn it off, remove the setting. A `webcal://` URL does not work. Use the `https://` URL that Google gives. A space or a line break before or after the URL makes it not valid.
 
@@ -39,9 +35,7 @@ When the feature is off:
 
 When the feature is on, a calendar fetch that fails stops the run with an error.
 
-| Key | Kind | Default |
-| --- | --- | --- |
-| `GOOGLE_CALENDAR_ICS_URL` | secret (the URL holds a token) | none |
+See `GOOGLE_CALENDAR_ICS_URL` in the [configuration table](configuration.md#environment-variables).
 
 ## Morning digest email
 
@@ -51,15 +45,7 @@ It turns on when `SMTP_USERNAME`, `SMTP_PASSWORD` and `DIGEST_RECIPIENTS` are al
 
 The digest needs the menu feature. When the menu feature is off, the digest has nothing to send, so no digest email goes out.
 
-| Key | Kind | Default |
-| --- | --- | --- |
-| `SMTP_USERNAME` | secret | none |
-| `SMTP_PASSWORD` | secret | none |
-| `DIGEST_RECIPIENTS` | plain, comma-separated addresses | none |
-| `SMTP_HOST` | plain | `smtp.gmail.com` |
-| `SMTP_PORT` | plain | `587` |
-| `SMTP_FROM` | plain | value of `SMTP_USERNAME` |
-| `SITE_URL` | plain, optional | none |
+The [configuration table](configuration.md#environment-variables) lists the `SMTP_` keys, `DIGEST_RECIPIENTS` and `SITE_URL`, with their defaults.
 
 `SITE_URL` is the public URL of your site. The email embeds `site/logo.png` from the code in the image or the checkout, not from the run output. If that file is missing, the email uses `SITE_URL` + `/logo.png`. If `SITE_URL` is not set, or is not an `http://` or `https://` URL, the email has no logo, and the digest logs a warning.
 
@@ -79,10 +65,7 @@ There are three choices. Set at most one key.
 
 If you set both keys, the feature is off. The sync writes no new notes and logs a warning that names both keys. Each sync logs the choice: `claude: on (subscription)`, `claude: on (API key)` or `claude: off` with the reason.
 
-| Key | Kind | Default |
-| --- | --- | --- |
-| `CLAUDE_CODE_OAUTH_TOKEN` | secret | none |
-| `ANTHROPIC_API_KEY` | secret | none |
+See both keys in the [configuration table](configuration.md#environment-variables).
 
 ### Claude login
 
@@ -102,9 +85,7 @@ The sync reads the CellarTracker RSS feed of community notes for the wines in yo
 
 It turns on when `CT_COMMUNITY_NOTES_RSS` is set. To turn it off, remove the setting.
 
-| Key | Kind | Default |
-| --- | --- | --- |
-| `CT_COMMUNITY_NOTES_RSS` | secret (the URL holds a token) | none |
+See `CT_COMMUNITY_NOTES_RSS` in the [configuration table](configuration.md#environment-variables).
 
 ## Healthchecks.io ping
 
@@ -114,10 +95,7 @@ Copy the ping URL from the page of the check on Healthchecks.io. Each form of th
 
 It turns on when `HEALTHCHECK_URL` is set. To turn it off, remove the setting.
 
-| Key | Kind | Default |
-| --- | --- | --- |
-| `HEALTHCHECK_URL` | secret (the URL holds the key) | none |
-| `HEALTHCHECK_DIGEST_URL` | secret (the URL holds the key) | none |
+See `HEALTHCHECK_URL` and `HEALTHCHECK_DIGEST_URL` in the [configuration table](configuration.md#environment-variables).
 
 The check schedule on Healthchecks.io must match `SYNC_SCHEDULE`. If it does not match, the check reports "down" when no run is due. For the default schedule, use these settings:
 
