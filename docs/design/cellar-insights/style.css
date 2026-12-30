@@ -1,0 +1,41 @@
+:root{color-scheme:light}*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f8f5f0;color:#3e3f3a;font:400 16px/1.5 'DM Sans',sans-serif}
+header{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:24px 48px;padding:28px 24px;background:linear-gradient(#fff,#f1e7dc);border-bottom:1px solid #dfd7ca}
+h1{font:700 clamp(2.2rem,5vw,3.4rem)/1 'Playfair Display',serif}h1 em{color:#8b3a3a;font-weight:500}
+h2{font:500 1.45rem/1.2 'Playfair Display',serif;margin-bottom:12px}
+.kicker{text-transform:uppercase;letter-spacing:.14em;font-size:.75rem;font-weight:600;color:#8b3a3a}
+.stats{display:grid;grid-template-columns:auto auto;gap:12px 28px;margin-top:16px}
+.stats>div{display:flex;flex-direction:column}.stats b{font:700 2rem/1.1 'Playfair Display',serif}.stats span{font-weight:600}
+small,.note_,summary{color:#6f6d66;font-size:.85rem}.note_{margin-top:10px}
+.rack{flex:1 1 380px;max-width:640px}.rack .legend{margin:8px 0 0}.intro{text-align:center}
+main{max-width:1200px;margin:0 auto;padding:16px}.row{display:flex;flex-wrap:wrap;gap:16px;margin-bottom:16px}.later{text-align:center;color:#6f6d66;font-size:.85rem;padding:8px}
+section{background:#fff;border:1px solid #dfd7ca;border-radius:16px;padding:18px 16px;text-align:center;flex:var(--g) 1 calc(var(--g)*330px);min-width:0;display:flex;flex-direction:column;justify-content:center}section>svg{flex:none}
+svg{width:100%;height:auto;display:block;overflow:visible}
+.legend{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;font-size:.85rem;margin-bottom:10px}.legend i,li i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px}
+.ax{fill:#6f6d66;font-size:11px}.val{fill:#3e3f3a;font-size:11px;font-weight:600}.note{fill:#8b3a3a;font:700 14px 'Playfair Display',serif}.inb{fill:#fff;font-size:11px;font-weight:600}
+.gap{fill:#f0ece4}.area{fill:#8b3a3a;fill-opacity:.14}.draw{fill:none;stroke:#8b3a3a;stroke-width:3;stroke-linejoin:round}circle.pop:not([fill]){fill:#8b3a3a;stroke:#fff;stroke-width:2}
+.pinot{align-items:center}.pinot h2{font-size:2rem;margin:0}.glass{max-width:150px;margin:0 auto 12px}.glass .line{fill:none;stroke:#3e3f3a;stroke-width:3;stroke-linecap:round}
+.donutwrap{display:flex;gap:32px;align-items:center;justify-content:center;flex-wrap:wrap}.donut{width:180px}.donut .seg{fill:none;stroke-width:6;stroke-dasharray:var(--p) calc(100 - var(--p))}.donut text{font:700 7px 'Playfair Display',serif;fill:#3e3f3a}ul{list-style:none;text-align:left}li{margin:6px 0}
+.prow{display:grid;grid-template-columns:minmax(90px,185px) 1fr 28px;gap:10px;align-items:center;margin:10px 0;text-align:left}.prow i{display:block;height:18px;width:var(--w);background:#325d88;border-radius:0 9px 9px 0}
+details{margin-top:12px;text-align:left}summary{cursor:pointer}.scroll{overflow-x:auto}table{border-collapse:collapse;font-size:.8rem}td,th{padding:3px 8px;text-align:right;border-bottom:1px solid #eee8de}
+#tip{position:fixed;display:none;pointer-events:none;background:#3e3f3a;color:#fff;padding:5px 9px;border-radius:6px;font-size:.8rem;z-index:9}
+@media(max-width:640px){section{padding:16px 8px}}
+.hit{fill:transparent}.hit:hover{fill:#3e3f3a;fill-opacity:.12}
+/* Motion. Each element stays at its final state without script or with reduced motion. */
+@media(prefers-reduced-motion:no-preference){
+ .js .drop,.js .fall,.js .pop,.js .grow,.js .growd{opacity:0;transform-box:fill-box}
+ .js .draw{stroke-dasharray:1;stroke-dashoffset:1}.js .area{opacity:0}.js .fill{transform:translateY(150px)}.js .wide_{width:0!important}.js .seg{stroke-dasharray:0 100!important}
+ .js .wipe{clip-path:inset(0 100% 0 0)}.js .on .wipe{clip-path:inset(0 0 0 0);transition:clip-path 1.8s ease-in-out .2s}
+ .js section{opacity:0;transform:translateY(30px);transition:.6s}.js section.on{opacity:1;transform:none}
+ .on .drop,.on .fall{animation:drop .7s cubic-bezier(.3,1.5,.6,1) var(--d) forwards}
+ .on .pop{transform-origin:center;animation:pop .5s cubic-bezier(.3,1.6,.6,1) var(--d) forwards}
+ .on .grow{transform-origin:bottom;animation:grow .8s ease-out var(--d) forwards}.on .growd{transform-origin:top;animation:grow .8s ease-out var(--d) forwards}
+ .js .on .draw{animation:draw 1.6s ease-in-out .2s forwards}.js .on .area{animation:show 1s 1.2s forwards}
+ .js .on .fill{transform:none;transition:transform 2s cubic-bezier(.3,.7,.3,1) .3s}.on .wave{animation:wave 3s linear infinite}
+ .js .on .wide_{width:var(--w)!important;transition:width 1s ease-out var(--d)}
+ .js .on .seg{stroke-dasharray:var(--p) calc(100 - var(--p))!important;transition:stroke-dasharray .8s ease-out var(--d)}
+}
+@keyframes drop{from{opacity:0;transform:translateY(-30px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+@keyframes grow{from{opacity:1;transform:scaleY(0)}to{opacity:1;transform:scaleY(1)}}
+@keyframes draw{to{stroke-dashoffset:0}}@keyframes show{to{opacity:1}}@keyframes wave{to{transform:translateX(200px)}}
