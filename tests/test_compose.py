@@ -131,11 +131,37 @@ def test_compose_service_is_hardened(compose, service):
 def test_sample_uses_the_published_image_and_does_not_build(sample, service):
     config = sample["services"][service]
 
-    # A version tag, not latest or edge: the sample must not follow a moving tag.
+    # An exact release, not latest, edge or X.Y: the sample must not follow a
+    # moving tag, and Dependabot reads the X.Y.Z tags to move the pin.
     assert re.fullmatch(
-        r"ghcr\.io/unibrain1/thesommelier:\d+\.\d+(\.\d+)?", config["image"]
+        r"ghcr\.io/unibrain1/thesommelier:\d+\.\d+\.\d+", config["image"]
     )
     assert "build" not in config
+
+
+def _compose_updates(directory: str) -> dict:
+    """Return the one docker-compose entry of Dependabot for `directory`."""
+    text = (REPO / ".github/dependabot.yml").read_text(encoding="utf-8")
+    entries = [
+        entry
+        for entry in yaml.safe_load(text)["updates"]
+        if entry["package-ecosystem"] == "docker-compose"
+        and entry["directory"] == directory
+    ]
+    assert len(entries) == 1, entries
+    return entries[0]
+
+
+def test_dependabot_moves_the_pin_of_the_sample():
+    entry = _compose_updates("/examples")
+
+    assert "ignore" not in entry
+    assert entry.get("open-pull-requests-limit") != 0
+
+
+def test_dependabot_opens_no_pull_request_for_the_build_compose_file():
+    # docker-compose.yml builds the image, so it has no registry image to move.
+    assert _compose_updates("/")["open-pull-requests-limit"] == 0
 
 
 @pytest.mark.parametrize("service", SERVICES)

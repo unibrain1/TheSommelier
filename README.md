@@ -10,19 +10,20 @@ The Sommelier reads your [CellarTracker](https://www.cellartracker.com) cellar a
 
 ## Features
 
-- **Drinking plan** — One bottle a week for 52 weeks, ranked by drinking window, season, variety and CellarTracker rating. [How it works](docs/how-it-works.md)
+- **Drinking plan** — One bottle a week for 52 weeks, ranked by drinking window, season, variety and CellarTracker rating. [How it works](docs/architecture.md#how-wines-are-ranked)
 - **Seasons and holidays** — Light wines for spring and summer, bold reds for fall and winter, special bottles on your holidays. [Plan configuration](docs/plan-configuration.md)
-- **Food-wine pairing** — One suggestion from your cellar for each meal in your Google Calendar. [Pairing](docs/how-it-works.md#food-wine-pairing), [Menu Guide](docs/menu-guide.md)
+- **Food-wine pairing** — One suggestion from your cellar for each meal in your Google Calendar. [Pairing](docs/architecture.md#food-wine-pairing), [Menu plan](docs/menu.md)
 - **Claude tasting notes** — A short note for each bottle. Use your Claude subscription or an API key. [Claude login](docs/features.md#claude-login)
 - **Morning digest** — An email that names the wine to open with today's meal. [Digest email](docs/features.md#morning-digest-email)
 - **Home Assistant** — REST sensors for the wine of the week and today's pairing. [Home Assistant](docs/home-assistant.md)
 - **Healthchecks.io** — Each sync pings your check. [Healthchecks.io ping](docs/features.md#healthchecksio-ping)
+- **Status tab** — A page that shows how the last sync went and which features are on. [Status page](docs/operations.md#status-page)
 
 ## Quick Start
 
 ### Run with Docker
 
-You need Docker with Compose, a [CellarTracker](https://www.cellartracker.com) account, and, for menu pairing (optional), the secret `.ics` URL of a Google Calendar with your meal plans (see [Menu plan setup](docs/menu-plan.md)). Without the calendar, the sync makes the plan but no pairings and no digest email. You do not need the repo.
+You need Docker with Compose, a [CellarTracker](https://www.cellartracker.com) account, and, for menu pairing (optional), the secret `.ics` URL of a Google Calendar with your meal plans (see [Menu plan](docs/menu.md)). Without the calendar, the sync makes the plan but no pairings and no digest email. You do not need the repo.
 
 1. Make a folder. Download the sample compose file:
 
@@ -69,7 +70,7 @@ docker compose run --rm run-now
 
 ### Update
 
-A new release is a new image. The container does not update itself.
+A new release is a new image. The container does not update itself. Your `compose.yaml` names one exact release, so first change the version in its `image:` line. Then run:
 
 ```bash
 docker compose pull
@@ -80,15 +81,10 @@ docker compose down && docker compose up -d
 
 | Page | Content |
 | --- | --- |
-| [Configuration](docs/configuration.md) | Flag and secret rules, and a table of every environment variable. |
-| [Optional features](docs/features.md) | Schedules, digest email, Claude notes and login, community notes, Healthchecks.io, health check. |
+| [Configuration](docs/configuration.md) | Flag and secret rules, a table of the environment variables that you set, and 1Password. |
+| [Optional features](docs/features.md) | Menu pairing, digest email, Claude notes and login, community notes, Healthchecks.io. |
 | [Home Assistant](docs/home-assistant.md) | REST sensors for the wine of the week and today's pairing. |
-| [Menu plan setup](docs/menu-plan.md) | Get your meal plan from Google Calendar. |
-| [Menu Guide](docs/menu-guide.md) | Write menu entries for the best pairings. |
+| [Menu plan](docs/menu.md) | Get your meal plan from Google Calendar, and write entries for the best pairings. |
 | [Plan configuration](docs/plan-configuration.md) | Holidays in `holidays.yaml` and evolution tracks in `evolution_tracks.yaml`. |
-| [The container](docs/the-container.md) | The sync, your files, and the health check. |
-| [Upgrade from v3.x](docs/upgrade-from-v3.md) | Move from a v3.x checkout to the image. |
-| [How it works](docs/how-it-works.md) | The sync steps, the ranking of wines, and the pairing. |
-| [Run from a checkout](docs/running-from-a-checkout.md) | Develop, or build the image yourself. |
-| [Suggestions](docs/suggestions.md) | Optional tips, such as 1Password. |
-| [CLAUDE.md](CLAUDE.md) | Project conventions and deployment notes. |
+| [Operations](docs/operations.md) | Schedules, image tags, status page, health check, alerts, and symptoms with their fixes. |
+| [Architecture](docs/architecture.md) | The sync steps, the ranking of wines, the pairing, and how to work on the code. |

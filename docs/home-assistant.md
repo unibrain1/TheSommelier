@@ -6,13 +6,9 @@ How to read the plan and the meal in Home Assistant with REST sensors.
 
 Home Assistant pulls `thisweek.json` and `today.json` from the site with REST sensors. The container needs no Home Assistant credentials.
 
-The feature is off by default. It has one key.
+The feature is off by default. It has one key, the flag `HA_ENABLED`. See the [configuration table](configuration.md#environment-variables).
 
-| Key | Kind | Default |
-| --- | --- | --- |
-| `HA_ENABLED` | flag | off |
-
-The flag is a plain value. [Configuration](configuration.md) explains the flag rules. To turn it on, set `HA_ENABLED=true` in the environment of the container (in `compose.yaml`, remove the `# ` from its line). When the feature is off, both URLs give 404. `HA_ENABLED=false` and a value that is not valid also keep the feature off. The `Settings:` lines in `docker compose logs the-sommelier` show the state.
+[Configuration](configuration.md#how-settings-work) explains the flag rules. To turn it on, set `HA_ENABLED=true` in the environment of the container (in `compose.yaml`, remove the `# ` from its line). When the feature is off, both URLs give 404. `HA_ENABLED=false` and a value that is not valid also keep the feature off. The `Settings:` lines in `docker compose logs the-sommelier` show the state.
 
 The site serves the files at these URLs:
 

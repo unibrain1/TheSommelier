@@ -237,6 +237,38 @@ def test_site_serves_the_dev_version_of_a_local_build(running):
     assert json.loads(version.stdout) == {"version": "dev"}
 
 
+def test_smoke_test_checks_the_version_of_a_built_image(sandbox):
+    # The unit tests of the script use a fake docker. This test proves that the
+    # real build args reach the files and labels that the real script reads.
+    image = f"{sandbox.image}-smoke"
+    version = "9.8.7-rc.1"
+    revision = "0123456789abcdef0123456789abcdef01234567"
+
+    def smoke(expected: str) -> subprocess.CompletedProcess:
+        env = {**os.environ, "IMAGE": image, "VERSION": expected, "REVISION": revision}
+        return subprocess.run(
+            [str(REPO / "scripts/smoke-test.sh")],
+            env=env, capture_output=True, text=True, timeout=120,
+        )  # fmt: skip
+
+    try:
+        _docker(
+            "build", "-t", image,
+            "--build-arg", f"VERSION={version}",
+            "--build-arg", f"REVISION={revision}",
+            "--build-arg", "CREATED=2026-01-02T03:04:05Z",
+            str(REPO), timeout=1800,
+        )  # fmt: skip
+        right = smoke(version)
+        wrong = smoke("9.8.8")
+    finally:
+        _docker("image", "rm", "-f", image, check=False)
+
+    assert right.returncode == 0, right.stdout + right.stderr
+    assert wrong.returncode == 1, wrong.stdout + wrong.stderr
+    assert "version.json" in wrong.stderr
+
+
 def test_volume_survives_removing_the_container(sandbox):
     box = sandbox
     marker = f"kept-{uuid.uuid4().hex}"
@@ -287,10 +319,8 @@ def test_image_holds_no_secret_or_personal_file(sandbox, tmp_path):
             shutil.copy2(REPO / rel, context / rel)
     canaries = [
         ".env",
-        "config/plan.yaml",
         "config/holidays.yaml",
         "config/evolution_tracks.yaml",
-        "scripts/plan_config.py",
         "site/plan.json",
         "site/report.json",
         "site/digest.html",

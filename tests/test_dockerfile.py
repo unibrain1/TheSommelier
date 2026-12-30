@@ -1,6 +1,7 @@
 """Static checks of the Dockerfile, the shell scripts and .dockerignore."""
 
 import re
+import subprocess
 from pathlib import Path, PurePosixPath
 
 import pytest
@@ -158,7 +159,6 @@ def _ignored(path: str) -> bool:
     "path",
     [
         ".env",
-        "config/plan.yaml",
         "config/holidays.yaml",
         "config/evolution_tracks.yaml",
         "data/inventory.json",
@@ -169,7 +169,7 @@ def _ignored(path: str) -> bool:
         "site/thisweek.json",
         "site/digest.html",
         "site/status.json",
-        "scripts/plan_config.py",
+        "scripts/smoke-test.sh",
     ],
 )
 def test_dockerignore_excludes(path):
@@ -225,7 +225,7 @@ def test_dockerfile_checks_supercronic_sha256(arch):
 def test_dockerfile_writes_the_version_after_the_copy_and_before_the_user():
     lines = _dockerfile_lines()
     copy = lines.index("COPY . /app")
-    arg = lines.index("ARG APP_VERSION=dev")
+    arg = lines.index("ARG VERSION=dev")
     write = next(
         i
         for i, line in enumerate(lines)
@@ -236,4 +236,52 @@ def test_dockerfile_writes_the_version_after_the_copy_and_before_the_user():
     # /app/site exists only after the COPY. A write after USER fails, because root owns /app.
     assert copy < arg < write < user
     assert "json.dump" in lines[write]
-    assert '"${APP_VERSION}"' in lines[write]
+    assert '"${VERSION}"' in lines[write]
+
+
+# --- Build args and labels -------------------------------------------------
+
+
+def test_dockerfile_declares_created_as_the_last_arg_with_no_run_after_it():
+    lines = _dockerfile_lines()
+
+    assert "REVISION" in _instructions("ARG")
+    assert _instructions("ARG")[-1] == "CREATED"
+    # The shared workflow gives CREATED a new value at each build, so each RUN
+    # after it would miss the cache.
+    after = lines[lines.index("ARG CREATED") + 1 :]
+    assert [line for line in after if line.startswith("RUN ")] == []
+
+
+@pytest.mark.parametrize(
+    ("label", "arg"),
+    [("version", "VERSION"), ("revision", "REVISION"), ("created", "CREATED")],
+)
+def test_dockerfile_label_takes_its_value_from_the_build_arg(label, arg):
+    lines = _dockerfile_lines()
+    index, text = next(
+        (i, line) for i, line in enumerate(lines) if line.startswith("LABEL ")
+    )
+    labels = dict(re.findall(r'(\S+)="([^"]*)"', text))
+
+    assert labels.get(f"org.opencontainers.image.{label}") == f"${{{arg}}}"
+    # An arg declared after the LABEL gives an empty label.
+    declared = [i for i, line in enumerate(lines) if re.match(rf"ARG {arg}\b", line)]
+    assert declared and declared[0] < index
+
+
+def test_no_tracked_file_names_the_old_version_arg():
+    # Joined from parts, so that this file does not match itself.
+    old = "_".join(["APP", "VERSION"]).encode()
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout.split("\0")
+    # Release notes are history and can name it.
+    files = [
+        name
+        for name in tracked
+        if name and not name.startswith("docs/releases/") and (REPO / name).is_file()
+    ]
+    assert {"Dockerfile", ".claude/agents/site-reviewer.md"} <= set(files)
+
+    assert [name for name in files if old in (REPO / name).read_bytes()] == []

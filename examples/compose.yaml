@@ -23,7 +23,7 @@
 #
 # To run a sync one time now, without waiting for the schedule:
 #   docker compose run --rm run-now
-# To get a new image:
+# To get a new release, change the image tag below, then:
 #   docker compose pull && docker compose down && docker compose up -d
 #
 # The container needs two values: USERNAME and PASSWORD. Compose stops with
@@ -45,7 +45,7 @@
 name: the-sommelier
 
 x-sommelier: &sommelier
-  image: ghcr.io/unibrain1/thesommelier:4.3
+  image: ghcr.io/unibrain1/thesommelier:4.3.0
   # The container runs as this user.
   user: "1000:1000"
   environment:

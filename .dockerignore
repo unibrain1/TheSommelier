@@ -1,6 +1,6 @@
 # Allow list. COPY . /app must not put secrets (.env), personal data
-# (config/holidays.yaml, config/evolution_tracks.yaml, config/plan.yaml, data/,
-# plans/) or run output (site/*.json) in the image.
+# (config/holidays.yaml, config/evolution_tracks.yaml, data/, plans/) or run
+# output (site/*.json) in the image.
 # Exclude everything, then add back only what the container runs.
 *
 
@@ -18,7 +18,3 @@
 # comes from /data/site.
 site/*.json
 site/digest.html
-
-# Git-ignored v3 plan settings with personal data. convert_plan_config.py
-# reads it on the host only.
-scripts/plan_config.py

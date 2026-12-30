@@ -1,89 +1,31 @@
-# Builds the image for amd64 and arm64. A pull request only builds. A vX.Y.Z tag pushes
-# X.Y.Z, X.Y and latest. A push to main or a milestone branch, or a manual run on a
-# branch, pushes edge. A manual run on a tag has no tags to push, so it fails. This
-# keeps a release tag from changing after it is pushed.
-name: Publish image
+# Caller of the shared container workflow in unibrain1/ci. It lints the
+# Dockerfile, builds the image and runs scripts/smoke-test.sh. A published
+# GitHub release publishes the version, and a push to main publishes edge. A
+# pull request publishes nothing. For the tags of each event, see
+# docs/ci-workflows.md in unibrain1/ci.
+# The image build is not a required check in this repo.
+name: Container image
 on:
   pull_request:
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - requirements.txt
-      - nginx.conf
-      - "*.sh"
-      - "scripts/*.py"
-      - "site/*.html"
-      - "site/*.css"
-      - "site/*.png"
-      - "site/*.ico"
-      - .github/workflows/publish-image.yml
   push:
-    # A manual run needs the file on main, so a milestone branch pushes edge
-    # itself.
-    branches: [main, "milestone/**"]
-    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
-  workflow_dispatch:
-
+    branches: [main]
+  release:
+    types: [published]
+# All release runs share the group "release", so two releases cannot race for
+# latest. GitHub keeps one waiting run, so a third release cancels it. Run that
+# one again. A new commit on a PR stops the old PR run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'release' && 'release' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
-
 jobs:
   image:
-    runs-on: ubuntu-24.04
     permissions:
       contents: read
-      # Needed to push to GHCR. A pull request does not log in or push.
+      # Needed to push to GHCR.
       packages: write
-    steps:
-      # Fail at once. Without this step the build runs to the end and then fails
-      # because the run has no tags to write.
-      - if: github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/')
-        run: |
-          echo "::error::A manual run on a tag cannot write release tags. Create the version tag instead."
-          exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/unibrain1/thesommelier
-          flavor: latest=false
-          tags: |
-            type=semver,pattern={{version}},enable=${{ github.event_name == 'push' }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'push' }}
-            type=raw,value=latest,enable=${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
-            type=raw,value=edge,enable=${{ startsWith(github.ref, 'refs/heads/') }}
-      # The footer of the site shows this value. The script reads the refs from the
-      # environment, not from ${{ }} text, so a tag name cannot inject a command.
-      - id: version
-        run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version="edge-${GITHUB_SHA::7}"
-          fi
-          # An empty value overrides the dev default, so the footer of a release would show unknown.
-          if [[ -z "${version#edge-}" ]]; then
-            echo "::error::No image version for GITHUB_REF=$GITHUB_REF"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          build-args: APP_VERSION=${{ steps.version.outputs.version }}
+    uses: unibrain1/ci/.github/workflows/container-image.yml@24b761fb8f77bee0f61ed8e1db0dfa80c8701c38 # v1.14.1
+    with:
+      # A named script must exist. With no name, a missing script only gives a notice.
+      smoke-test: scripts/smoke-test.sh

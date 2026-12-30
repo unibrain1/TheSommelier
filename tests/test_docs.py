@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 import settings
+from wine_keywords import ALL_KEYWORDS
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -23,9 +24,6 @@ OLD_HEALTHCHECK_VARS = {
     "HEALTHCHECK_BASE_URL",
     "HEALTHCHECK_ENABLED",
 }
-# The removed variables that a v3 release read. The others came and went
-# inside the v4.0.0 milestone, so no v3 .env holds them.
-V3_VARS = {"HA_SSH_TARGET", "HEALTHCHECK_PING_KEY", settings.UNUSED_OP_VAR}
 # Scripts read these outside settings.py, which does not own them.
 SHELL_VARS = {"TZ"}
 UPPER_NAME = re.compile(r"""["']([A-Z][A-Z0-9_]{2,})["']""")
@@ -53,7 +51,6 @@ INTERNAL_VARS = {
 }
 CLAUDE_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 ONE_KEY_COMMENT = "set one of the two keys, or neither"
-UPGRADE_PAGE = "docs/upgrade-from-v3.md"
 
 
 def _current_docs() -> list[str]:
@@ -69,8 +66,8 @@ def _current_docs() -> list[str]:
         check=True,
     ).stdout.split()
     names += tracked
-    # A worktree is a copy of the repo. The deploy skill is local to the owner,
-    # is not in git, and describes the old production host until #116.
+    # A worktree is a copy of the repo. The deploy skill is local to the owner
+    # and is not in git, so it has its own test below.
     skip = (".claude/worktrees/", ".claude/skills/deploy/")
     return sorted(n for n in set(names) if not n.startswith(skip))
 
@@ -189,6 +186,43 @@ def test_every_env_variable_is_a_row_of_the_configuration_table():
     assert sorted(rows & INTERNAL_VARS) == []
 
 
+def _env_table_rows(text: str) -> list[str]:
+    """Return the variable names that start a table row."""
+    names = re.findall(r"^\|\s*`?([A-Z][A-Z0-9_]+)`?\s*\|", text, re.M)
+    return [name for name in names if name in _user_settings()]
+
+
+def test_only_the_configuration_page_has_an_env_variable_table():
+    pages = ["README.md"]
+    pages += [p.relative_to(REPO).as_posix() for p in (REPO / "docs").glob("*.md")]
+    found = {page: rows for page in pages if (rows := _env_table_rows(_text(page)))}
+
+    assert list(found) == ["docs/configuration.md"]
+    rows = found["docs/configuration.md"]
+    assert len(rows) == len(set(rows)), "a variable has two rows"
+
+
+def test_the_kind_column_matches_the_compose_sample():
+    section = _section(_text("docs/configuration.md"), "### Environment variables")
+    kinds = dict(
+        re.findall(r"^\| `([A-Z][A-Z0-9_]+)` \|[^|]*\|[^|]*\| (\w+) \|", section, re.M)
+    )
+    # A secret is a line that reads its value from the host or from .env.
+    secrets = set(
+        re.findall(
+            r'^\s*#?\s?([A-Z][A-Z0-9_]+): "\$\{\1\b',
+            _text("examples/compose.yaml"),
+            re.M,
+        )
+    )
+
+    assert set(settings.REQUIRED) <= secrets
+    assert set(kinds) == _user_settings()
+    assert {name for name, kind in kinds.items() if kind == "secret"} == secrets
+    assert {name for name, kind in kinds.items() if kind == "flag"} == {"HA_ENABLED"}
+    assert set(kinds.values()) == {"secret", "plain", "flag"}
+
+
 def test_the_configuration_table_marks_only_the_required_variables_as_required():
     section = _section(_text("docs/configuration.md"), "### Environment variables")
     rows = re.findall(r"^\| `([A-Z][A-Z0-9_]+)` \|[^|]*\| (Yes|No) \|", section, re.M)
@@ -234,24 +268,42 @@ def test_the_stale_reference_scan_covers_the_expected_files():
 @pytest.mark.parametrize("name", _current_docs())
 def test_no_current_doc_has_a_stale_reference(name):
     text = _text(name)
-    if name == UPGRADE_PAGE:
-        # Only the upgrade page may tell a v3 user to remove the old variables.
-        for old in V3_VARS:
-            text = re.sub(rf"\b{old}\b", "", text, flags=re.I)
-
     assert STALE.findall(text) == []
 
 
-def test_the_upgrade_page_still_names_the_removed_variable():
-    # A v3 user must see which old variable to remove. Delete this test only
-    # with the SSH text.
-    assert "HA_SSH_TARGET" in _text(UPGRADE_PAGE)
+def _current_files() -> list[str]:
+    """The current docs, plus the tracked scripts and ignore files."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "--", "scripts", "*.sh", ".gitignore", ".dockerignore"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    # git still lists a file whose deletion is not staged.
+    return sorted({*_current_docs(), *(n for n in tracked if (REPO / n).is_file())})
 
 
-@pytest.mark.parametrize("old", sorted(V3_VARS))
-def test_the_upgrade_page_names_each_removed_variable(old):
-    # The release notes link to the upgrade page for these names.
-    assert re.search(rf"\b{old}\b", _text(UPGRADE_PAGE)), old
+# The workflows are not in the scan: an action version comment can name v3.
+V3_UPGRADE = re.compile(r"\bv3\b|upgrade-from-v3|convert_plan_config|plan_config\.py")
+
+
+def test_no_current_file_refers_to_the_v3_upgrade():
+    names = _current_files()
+    # A sample of the files, so an empty list cannot pass.
+    assert {
+        "README.md",
+        "scripts/plan_file.py",
+        "pipeline.sh",
+        ".gitignore",
+        ".dockerignore",
+    } <= set(names)
+
+    found = [
+        (name, match) for name in names for match in V3_UPGRADE.findall(_text(name))
+    ]
+
+    assert found == []
 
 
 def test_the_docker_quick_start_needs_no_checkout():
@@ -295,33 +347,9 @@ def test_docs_describe_both_files(name):
     assert "evolution_tracks.yaml" in text
 
 
-# These name the old plan.yaml on purpose: the upgrade page, the release notes
-# and the one old-file warning (docs/plan-configuration.md). The
-# private_paths line of .claude/project.md keeps it, because the owner's old
-# file stays on disk.
-OLD_FILE_ALLOWED = {
-    UPGRADE_PAGE,
-    "docs/plan-configuration.md",
-    ".claude/project.md",
-}
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        n
-        for n in _current_docs()
-        if n not in OLD_FILE_ALLOWED and not n.startswith("docs/releases/")
-    ],
-)
+@pytest.mark.parametrize("name", _current_docs())
 def test_current_docs_do_not_name_plan_yaml(name):
     assert not re.search(r"\bplan\.yaml\b", _text(name)), name
-
-
-def test_the_old_file_allow_list_is_needed():
-    # A name on the list that no longer names plan.yaml should leave the list.
-    for name in OLD_FILE_ALLOWED - {UPGRADE_PAGE}:
-        assert re.search(r"\bplan\.yaml\b", _text(name)), name
 
 
 def test_claude_md_has_no_ghcr_private_note():
@@ -343,18 +371,12 @@ def test_features_gives_the_logo_rule():
 def test_digest_exit_5_is_documented():
     rules = _text(".claude/rules/pipeline.md")
     assert "5 for a send whose sent date it could not save" in rules
-    section = _section(_text("docs/features.md"), "## Healthchecks.io ping")
+    section = _section(_text("docs/operations.md"), "## Alerts")
     assert "the sent date is not saved" in section
     assert (
         "`Digest sent, but the sent date was not saved. The next scheduled run "
         "can send it again.`" in section
     )
-
-
-def test_the_old_file_warning_names_the_edge_builds():
-    text = _text("docs/plan-configuration.md")
-    assert "v4.0.0 pre-release (edge) builds used a `plan.yaml` file" in text
-    assert not re.search(r"\bv3\b", text)
 
 
 def test_the_quick_start_says_how_to_update_the_image():
@@ -409,6 +431,74 @@ def test_every_relative_link_and_anchor_resolves(name):
         ):
             bad.append(f"bad anchor {link}")
     assert bad == []
+
+
+# Other pages of docs/ hold the content of these pages now.
+REMOVED_PAGES = (
+    "menu-plan.md",
+    "menu-guide.md",
+    "suggestions.md",
+    "the-container.md",
+    "how-it-works.md",
+    "running-from-a-checkout.md",
+)
+
+
+def test_the_docs_folder_holds_these_pages_only():
+    assert sorted(p.name for p in (REPO / "docs").glob("*.md")) == [
+        "architecture.md",
+        "configuration.md",
+        "features.md",
+        "home-assistant.md",
+        "menu.md",
+        "operations.md",
+        "plan-configuration.md",
+    ]
+
+
+def test_the_symptom_table_names_each_pipeline_error_and_step():
+    section = _section(_text("docs/operations.md"), "## Symptoms and fixes")
+    rows = [line for line in section.splitlines() if line.startswith("|")]
+    table = "\n".join(rows)
+    script = _text("pipeline.sh")
+    errors = re.findall(r'log_err "ERROR: ([^"]+)"', script)
+    steps = re.findall(r'^\s*STEP="([^"]+)"', script, re.M)
+
+    assert rows[0] == "| Symptom | Cause | Fix |"
+    assert [row for row in rows if len(row.strip("|").split("|")) != 3] == []
+    # A broken regex must not pass with an empty list.
+    assert len(errors) >= 8 and len(steps) >= 12
+    assert [error for error in errors if error not in table] == []
+    assert [step for step in steps if f"`{step}`" not in table] == []
+
+
+@pytest.mark.parametrize("page", REMOVED_PAGES)
+def test_no_current_file_names_a_removed_page(page):
+    # The link test does not read the samples, for example .env.sample.
+    names = _current_files()
+    assert {".env.sample", "README.md", "docs/menu.md"} <= set(names)
+
+    assert not (REPO / "docs" / page).exists()
+    assert [name for name in names if page in _text(name)] == []
+
+
+def test_the_example_food_words_are_keywords():
+    section = _section(_text("docs/menu.md"), "### Recognized food words")
+    groups = re.findall(r"^- \*\*[^*]+\*\*: (.+)$", section, re.M)
+    words = {word.strip() for group in groups for word in group.split(",")}
+
+    assert len(groups) == 3
+    assert sorted(words - ALL_KEYWORDS) == []
+    assert "](../scripts/wine_keywords.py)" in section
+
+
+def test_the_readme_lists_the_status_tab_and_only_user_pages():
+    text = _text("README.md")
+
+    features = _section(text, "## Features")
+    assert "- **Status tab**" in features
+    assert "](docs/operations.md#status-page)" in features
+    assert "CLAUDE.md" not in _section(text, "## Documentation")
 
 
 def test_the_link_checker_finds_a_broken_link(tmp_path):
@@ -470,3 +560,97 @@ def test_each_sample_names_its_own_target_file(name):
     text = _text(f"config/{name}.sample")
     base = "https://raw.githubusercontent.com/unibrain1/TheSommelier/main/"
     assert f"-fsSLo config/{name} {base}config/{name}.sample" in text
+
+
+# --- Image tags and the build arg ------------------------------------------
+
+
+def test_the_tag_table_lists_the_tags_that_the_workflow_publishes():
+    text = _text("docs/operations.md")
+    table = text.split("\n| Tag | Content |\n", 1)[1].split("\n\n", 1)[0]
+
+    assert re.findall(r"^\| `([^`]+)` \|", table, re.M) == [
+        "X.Y.Z",
+        "X.Y.Z-rc.N",
+        "X.Y",
+        "latest",
+        "edge",
+        "sha-<commit>",
+    ]
+
+
+def test_no_current_doc_names_the_old_edge_version():
+    names = _current_docs()
+    assert {"docs/operations.md", ".claude/rules/container.md"} <= set(names)
+
+    assert [name for name in names if "edge-<sha" in _text(name)] == []
+
+
+def test_the_user_doc_does_not_say_that_a_milestone_branch_publishes():
+    assert "milestone" not in _text("docs/operations.md").lower()
+
+
+def test_the_container_rules_name_the_version_build_arg():
+    section = _section(_text(".claude/rules/container.md"), "## Docker Deployment")
+
+    assert "`VERSION=pr`" in section
+    assert "`VERSION=edge`" in section
+    assert "The build arg `VERSION` " in section
+
+
+def test_the_site_reviewer_names_the_version_build_arg():
+    text = _text(".claude/agents/site-reviewer.md")
+
+    assert "| `version.json` | The `Dockerfile` (build arg `VERSION`) |" in text
+
+
+def test_the_update_steps_change_the_pinned_version():
+    section = _section(_text("README.md"), "### Update")
+
+    assert "change the version in its `image:` line" in section
+
+
+# --- The local deploy skill ------------------------------------------------
+
+DEPLOY_SKILL = ".claude/skills/deploy/SKILL.md"
+TAG_PUSH = re.compile(
+    r"git\s+tag\b|git\s+push\b|--tags\b|tag[- ]push|"
+    r"\bpush(?:es|ed)?\s+(?:a|the)\s+(?:\w+\s+)?tag\b",
+    re.I,
+)
+
+
+def _step_numbers(section: str) -> list[int]:
+    return [int(n) for n in re.findall(r"^(\d+)\. ", section, re.M)]
+
+
+# Git ignores the skill, so CI and a new clone skip this test.
+@pytest.mark.skipif(
+    not (REPO / DEPLOY_SKILL).is_file(), reason="the deploy skill is not in git"
+)
+def test_the_deploy_skill_deploys_by_a_pin_change():
+    text = _text(DEPLOY_SKILL)
+    prose = " ".join(text.split())
+    procedure = _section(text, "## Procedure")
+    steps = " ".join(procedure.split())
+    rollback = _section(text, "## Roll back")
+
+    assert "A deploy is a pull request in `homelab-stacks`" in prose
+    numbers = _step_numbers(procedure)
+    assert len(numbers) >= 5 and numbers == list(range(1, len(numbers) + 1))
+    for part in (
+        "gh run list",
+        "publish-image.yml",
+        "`X.Y.Z@sha256:<digest>`",
+        "Wait for the pull agent",
+        "https://the-sommelier.unibrain.org/version.json",
+    ):
+        assert part in steps, part
+    assert _step_numbers(rollback)[:2] == [1, 2]
+    # Only the first step: later text names homelab-stacks for other reasons.
+    first = " ".join(rollback.split("\n1. ", 1)[1].split("\n2. ", 1)[0].split())
+    assert "In `homelab-stacks`, open a PR" in first, first
+
+    assert TAG_PUSH.findall(prose) == []
+    edge = [line for line in text.splitlines() if re.search(r"\bedge\b", line)]
+    assert [line for line in edge if not line.startswith("Never pin")] == []

@@ -1,6 +1,6 @@
 """Static checks of site/status.html and its link in site/index.html.
 
-These checks read the page source, and the "Status page" section of docs/features.md.
+These checks read the page source, and the "Status page" section of docs/operations.md.
 The behavior of the fetch, the run age and the "Old" badge is in test_site_status_js.py,
 which runs the page script in node.
 """
@@ -13,7 +13,7 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 STATUS = REPO / "site" / "status.html"
 INDEX = REPO / "site" / "index.html"
-FEATURES_DOC = REPO / "docs" / "features.md"
+OPERATIONS_DOC = REPO / "docs" / "operations.md"
 
 RESULTS = ("ok", "warning", "failed", "off", "not run")
 
@@ -129,7 +129,7 @@ def test_index_links_to_the_status_page_as_a_tab():
 
 
 def _status_doc() -> str:
-    text = FEATURES_DOC.read_text(encoding="utf-8")
+    text = OPERATIONS_DOC.read_text(encoding="utf-8")
     start = text.index("\n## Status page\n")
     return text[start : text.index("\n## ", start + 1)]
 
