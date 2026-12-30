@@ -44,7 +44,7 @@ Add meal events to any Google Calendar. Name each event after the meal, for exam
 | **Title** | `Grilled Lamb Chops` |
 | **Description** (optional) | `Italian style, with risotto` |
 
-The sync reads both the title and the description, so you can be brief. With Claude on, Claude reads only the title, so put the protein and the method there.
+The sync reads both the title and the description, so you can be brief. Put the protein, the method and the cuisine in the title, because with Claude on, Claude reads only the title.
 
 - **Lead with the protein**: "Salmon with asparagus" works, "Dinner" doesn't
 - **Add cuisine when relevant**: "Thai green curry" triggers different pairings than just "curry"
@@ -60,6 +60,6 @@ These are some examples. The full list is in [`scripts/wine_keywords.py`](../scr
 - **Cuisines and cooking methods**: italian, thai, grilled
 - **Dishes and styles**: pasta, curry, vegetarian
 
-### Not supported
+### Side dishes and desserts
 
 The sync has no special rule for side dishes or desserts. It looks for food words in each entry, so an entry such as "Caesar salad" gets a pairing.
