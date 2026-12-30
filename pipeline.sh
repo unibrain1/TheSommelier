@@ -194,6 +194,12 @@ if [[ -n "${PID_CONSUMED_PARSE:-}" ]]; then
   wait "$PID_CONSUMED_PARSE" || warn "Consumed parse failed — continuing without consumed data"
 fi
 
+# --- RECORD HISTORY (scripted) ---
+# The exports show only the cellar of today, so each run saves it.
+STEP="history"
+python3 scripts/record_history.py "${DATA_DIR}/inventory.json" "${DATA_DIR}/history.db" \
+  || warn "Cellar history was not recorded"
+
 # --- FETCH COMMUNITY NOTES (RSS) ---
 STEP="community notes"
 if python3 scripts/settings.py enabled community_notes; then

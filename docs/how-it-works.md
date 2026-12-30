@@ -6,7 +6,7 @@ How the sync builds the plan, how it ranks wines, and how it pairs wine with foo
 
 Each sync runs these steps:
 
-1. Fetch your CellarTracker inventory, notes and food tags, and your Google Calendar menu. The sync fetches the menu only when the menu feature is on.
+1. Fetch your CellarTracker inventory, notes and food tags, and your Google Calendar menu. The sync fetches the menu only when the menu feature is on. The sync also saves a snapshot of the cellar for the day in `history.db` in the data folder, so that the [cellar history](#cellar-history) grows over time.
 2. Build a 52-week plan from drinking windows, seasons, evolution tracks and holidays.
 3. Copy the tasting note of each week from the last plan when the week holds the same wine with the same urgent, evolution and occasion marks. This copy does not need Claude. If Claude is on, ask Claude for a note for each other week.
 4. Compare the plan with your inventory. If the menu feature is on, suggest a pairing for each meal.
@@ -17,6 +17,10 @@ Each sync runs these steps:
 9. If `HEALTHCHECK_URL` is set, ping Healthchecks.io. The success ping shows the warning count. The fail ping names the step that stopped the sync.
 
 The sync builds the schedule again from scratch each time. CellarTracker is the source of all wine data. Claude writes the tasting notes for new or changed weeks. The sync keeps the note of a week while the wine and its urgent, evolution and occasion marks stay the same. A new score, window, CellarTracker note or community note does not change a kept note. The rules do the rest, so the same cellar on the same day gives the same plan, apart from the Claude notes.
+
+## Cellar history
+
+`history.db` is a SQLite database. Its `snapshot` table has one row for each wine for each day, with the quantity, estimated value, drinking window and CellarTracker score. The last sync of a day replaces the earlier rows of that day. CellarTracker cannot give this history again, so include the data folder in your backups. If the sync cannot save the snapshot, it shows a warning and continues.
 
 ## How wines are prioritized
 
