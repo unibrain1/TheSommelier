@@ -14,7 +14,7 @@ The generator scripts define the JSON schema. Do not trust a list of keys from m
 | `plan.json` | `scripts/generate_plan.py` writes the file, including `changelogHistory`. It uses helpers in `scripts/wine_utils.py`. `scripts/generate_notes.py` then adds the `note` field to week entries. |
 | `pairing_suggestions.json` | `scripts/pairing.py` |
 | `status.json` | `scripts/run_status.py` |
-| `version.json` | The `Dockerfile` (build arg `APP_VERSION`) |
+| `version.json` | The `Dockerfile` (build arg `VERSION`) |
 
 To find the writer of a file, find the line that writes the file. Run `grep -rn "<file name>" scripts/ pipeline.sh` to get the candidate lines. Most matches are readers or docstrings. Ignore them. When a script is added, run the grep again and update this table. If a page starts to fetch another JSON file, add its writer to this table.
 

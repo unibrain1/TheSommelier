@@ -19,12 +19,14 @@ The image is `ghcr.io/unibrain1/thesommelier`. It runs on amd64 and arm64.
 
 | Tag | Content |
 | --- | --- |
-| `4.3.0` | One exact release. It never changes. |
-| `4.3` | The latest patch release of 4.3. |
-| `latest` | The latest release. |
-| `edge` | The latest build of a push to the `main` branch or to a milestone branch, or of a manual run on a branch. It is not a release. |
+| `X.Y.Z` | One exact release, for example `4.3.0`. It never changes. |
+| `X.Y.Z-rc.N` | One exact pre-release. |
+| `X.Y` | The highest patch release of `X.Y`, for example `4.3`. |
+| `latest` | The highest release. A pre-release does not move it. |
+| `edge` | The latest build of a push to the `main` branch. It is not a release. |
+| `sha-<commit>` | The build of one push to the `main` branch. `<commit>` is the full 40-character commit SHA. |
 
-To keep a fixed version, use `4.3.0`. To get fixes, use `4.3`. Do not use `edge` in production.
+To keep a fixed version, use an `X.Y.Z` tag such as `4.3.0`. To get fixes, use an `X.Y` tag such as `4.3`. Do not use `edge` or a `sha-<commit>` tag in production.
 
 ### Which version runs
 
@@ -32,8 +34,8 @@ The footer of the plan page, the pick list and the status page shows the version
 
 | Value | Build |
 | --- | --- |
-| `X.Y.Z` | A release, from a `vX.Y.Z` tag. A prerelease tag gives `X.Y.Z-rc.N`. |
-| `edge-<sha>` | An `edge` build. `<sha>` is the first 7 characters of the commit. |
+| `X.Y.Z` | A published GitHub release `vX.Y.Z`. A pre-release `vX.Y.Z-rc.N` gives `X.Y.Z-rc.N`. |
+| `edge` | A build of a push to the `main` branch. |
 | `dev` | A local build from a checkout (`docker compose build`). |
 
 If the page cannot read `/version.json`, the footer shows `unknown`. A `bash fetch.sh` run with no Docker has no `version.json`, so its footer shows `unknown`.
