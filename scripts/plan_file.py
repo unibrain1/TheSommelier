@@ -5,15 +5,13 @@ settings.config_dir() gives the folder. holidays.yaml holds the holidays key
 and evolution_tracks.yaml holds the evolution_tracks key. A missing or empty
 file gives the default for that file: the default holidays, or no evolution
 tracks. A file that is not valid, or a folder that cannot be searched,
-raises PlanConfigError. The message starts
-with the file path, then the field, for example
+raises PlanConfigError. The message starts with the path of the file or
+folder. For a bad field, the field follows, for example
 "/config/evolution_tracks.yaml: evolution_tracks[0].preferred_month: must be an
-integer from 1 to 12". plan.yaml, the single file of the v4.0.0 pre-release
-(edge) builds, is not read. load() warns when it is in the folder.
+integer from 1 to 12".
 """
 
 import calendar
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,9 +30,6 @@ DEFAULT_HOLIDAYS: list[tuple[str, int, int]] = [
 
 HOLIDAYS_FILE = "holidays.yaml"
 TRACKS_FILE = "evolution_tracks.yaml"
-# The single file with both keys of the v4.0.0 pre-release (edge) builds.
-# load() only warns that it is not used.
-OLD_FILE = "plan.yaml"
 
 _HOLIDAY_KEYS = ("name", "month", "day")
 _TRACK_KEYS = ("label", "name_fragment", "season_months", "preferred_month")
@@ -44,7 +39,7 @@ _LEAP_YEAR = 2024
 
 
 class PlanConfigError(ValueError):
-    """A plan file is not valid. The message names the file and the field."""
+    """A plan file is not valid. The message names the file, and a bad field."""
 
 
 @dataclass(frozen=True)
@@ -175,6 +170,20 @@ def _read(path: Path) -> object:
         raise PlanConfigError(f"not valid YAML{line}") from exc
     except (OSError, UnicodeDecodeError) as exc:
         raise PlanConfigError(f"cannot read the file ({exc})") from exc
+    # PyYAML raises these, not YAMLError, for a bad date, a bad tag or deep
+    # nesting. Their text can hold a value from this personal file.
+    except (
+        AttributeError,
+        IndexError,
+        KeyError,
+        OverflowError,
+        RecursionError,
+        TypeError,
+        ValueError,
+    ) as exc:
+        raise PlanConfigError(
+            "has a value that YAML cannot read, for example an impossible date"
+        ) from exc
 
 
 def _exists(path: Path) -> bool:
@@ -213,15 +222,6 @@ def _load_file(path: Path, parse: Callable[[object], list], missing: str) -> lis
 
 def load(config_dir: Path) -> PlanConfig:
     """Read the plan files in config_dir. Raise PlanConfigError for a bad file."""
-    old = config_dir / OLD_FILE
-    # A host that still has plan.yaml would otherwise lose the holidays and
-    # tracks in it with no message.
-    if _exists(old):
-        print(
-            f"WARNING: {old} is not used. Move its holidays to {HOLIDAYS_FILE} "
-            f"and its evolution_tracks to {TRACKS_FILE} in the same folder.",
-            file=sys.stderr,
-        )
     holidays = _load_file(
         config_dir / HOLIDAYS_FILE, parse_holidays, "using the default holidays"
     )

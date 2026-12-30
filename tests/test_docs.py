@@ -23,9 +23,6 @@ OLD_HEALTHCHECK_VARS = {
     "HEALTHCHECK_BASE_URL",
     "HEALTHCHECK_ENABLED",
 }
-# The removed variables that a v3 release read. The others came and went
-# inside the v4.0.0 milestone, so no v3 .env holds them.
-V3_VARS = {"HA_SSH_TARGET", "HEALTHCHECK_PING_KEY", settings.UNUSED_OP_VAR}
 # Scripts read these outside settings.py, which does not own them.
 SHELL_VARS = {"TZ"}
 UPPER_NAME = re.compile(r"""["']([A-Z][A-Z0-9_]{2,})["']""")
@@ -53,7 +50,6 @@ INTERNAL_VARS = {
 }
 CLAUDE_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
 ONE_KEY_COMMENT = "set one of the two keys, or neither"
-UPGRADE_PAGE = "docs/upgrade-from-v3.md"
 
 
 def _current_docs() -> list[str]:
@@ -234,24 +230,42 @@ def test_the_stale_reference_scan_covers_the_expected_files():
 @pytest.mark.parametrize("name", _current_docs())
 def test_no_current_doc_has_a_stale_reference(name):
     text = _text(name)
-    if name == UPGRADE_PAGE:
-        # Only the upgrade page may tell a v3 user to remove the old variables.
-        for old in V3_VARS:
-            text = re.sub(rf"\b{old}\b", "", text, flags=re.I)
-
     assert STALE.findall(text) == []
 
 
-def test_the_upgrade_page_still_names_the_removed_variable():
-    # A v3 user must see which old variable to remove. Delete this test only
-    # with the SSH text.
-    assert "HA_SSH_TARGET" in _text(UPGRADE_PAGE)
+def _current_files() -> list[str]:
+    """The current docs, plus the tracked scripts and ignore files."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "--", "scripts", "*.sh", ".gitignore", ".dockerignore"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    # git still lists a file whose deletion is not staged.
+    return sorted({*_current_docs(), *(n for n in tracked if (REPO / n).is_file())})
 
 
-@pytest.mark.parametrize("old", sorted(V3_VARS))
-def test_the_upgrade_page_names_each_removed_variable(old):
-    # The release notes link to the upgrade page for these names.
-    assert re.search(rf"\b{old}\b", _text(UPGRADE_PAGE)), old
+# The workflows are not in the scan: an action version comment can name v3.
+V3_UPGRADE = re.compile(r"\bv3\b|upgrade-from-v3|convert_plan_config|plan_config\.py")
+
+
+def test_no_current_file_refers_to_the_v3_upgrade():
+    names = _current_files()
+    # A sample of the files, so an empty list cannot pass.
+    assert {
+        "README.md",
+        "scripts/plan_file.py",
+        "pipeline.sh",
+        ".gitignore",
+        ".dockerignore",
+    } <= set(names)
+
+    found = [
+        (name, match) for name in names for match in V3_UPGRADE.findall(_text(name))
+    ]
+
+    assert found == []
 
 
 def test_the_docker_quick_start_needs_no_checkout():
@@ -295,33 +309,9 @@ def test_docs_describe_both_files(name):
     assert "evolution_tracks.yaml" in text
 
 
-# These name the old plan.yaml on purpose: the upgrade page, the release notes
-# and the one old-file warning (docs/plan-configuration.md). The
-# private_paths line of .claude/project.md keeps it, because the owner's old
-# file stays on disk.
-OLD_FILE_ALLOWED = {
-    UPGRADE_PAGE,
-    "docs/plan-configuration.md",
-    ".claude/project.md",
-}
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        n
-        for n in _current_docs()
-        if n not in OLD_FILE_ALLOWED and not n.startswith("docs/releases/")
-    ],
-)
+@pytest.mark.parametrize("name", _current_docs())
 def test_current_docs_do_not_name_plan_yaml(name):
     assert not re.search(r"\bplan\.yaml\b", _text(name)), name
-
-
-def test_the_old_file_allow_list_is_needed():
-    # A name on the list that no longer names plan.yaml should leave the list.
-    for name in OLD_FILE_ALLOWED - {UPGRADE_PAGE}:
-        assert re.search(r"\bplan\.yaml\b", _text(name)), name
 
 
 def test_claude_md_has_no_ghcr_private_note():
@@ -349,12 +339,6 @@ def test_digest_exit_5_is_documented():
         "`Digest sent, but the sent date was not saved. The next scheduled run "
         "can send it again.`" in section
     )
-
-
-def test_the_old_file_warning_names_the_edge_builds():
-    text = _text("docs/plan-configuration.md")
-    assert "v4.0.0 pre-release (edge) builds used a `plan.yaml` file" in text
-    assert not re.search(r"\bv3\b", text)
 
 
 def test_the_quick_start_says_how_to_update_the_image():

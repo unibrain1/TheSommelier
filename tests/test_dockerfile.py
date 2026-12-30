@@ -158,7 +158,6 @@ def _ignored(path: str) -> bool:
     "path",
     [
         ".env",
-        "config/plan.yaml",
         "config/holidays.yaml",
         "config/evolution_tracks.yaml",
         "data/inventory.json",
@@ -169,7 +168,6 @@ def _ignored(path: str) -> bool:
         "site/thisweek.json",
         "site/digest.html",
         "site/status.json",
-        "scripts/plan_config.py",
     ],
 )
 def test_dockerignore_excludes(path):

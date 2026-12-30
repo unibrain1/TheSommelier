@@ -33,14 +33,14 @@ Production runs the published image on the owner's homelab server, from the Home
 
 - **CellarTracker is the system of record** for all wine metadata: Type/badge, Varietal, Appellation, scores, drinking windows, quantity.
 - **Scripted rules** handle: plan generation (scheduling, priority, seasonal fit, evolution, holidays), inventory comparison, food-wine pairing suggestions.
-- **Claude (LLM)** handles: tasting note generation and menu enrichment. Notes are contextual 1-2 sentence descriptions augmented with CellarTracker notes and food tags. Menu enrichment extracts structured food features (protein, preparation, richness, etc.) for pairing. `generate_plan.py` copies each note from the live plan to a new week with the same vintage, name, `urgent`, `evolution` and `occasion` (`reuse_notes()`), so Claude writes only the notes of new or changed weeks. If Claude CLI is unavailable, the pipeline continues with the reused notes, the other notes empty, and falls back to keyword-based pairing.
+- **Claude (LLM)** handles: tasting note generation and menu enrichment. Notes are contextual 1-2 sentence descriptions augmented with CellarTracker notes and food tags. Menu enrichment extracts structured food features (protein, preparation, richness, etc.) for pairing. `generate_plan.py` copies each note from the live plan to a new week with the same vintage, name, `urgent`, `evolution` and `occasion` (`reuse_notes()`), so Claude writes only the notes of weeks that have no kept note. If Claude CLI is unavailable, the pipeline continues with the reused notes, the other notes empty, and falls back to keyword-based pairing for meals with no saved enrichment.
 
 ## Always apply
 
 - Weeks begin on Monday.
 - Do not duplicate `urgency_score`, `normalize`, `TYPE_TO_BADGE` or `CURRENT_YEAR`. They are in `scripts/wine_utils.py`.
 - `scripts/settings.py` owns all env rules. Do not read `os.environ` for settings in other scripts.
-- The pipeline makes the schedule again on each run. Do not edit `plan.json` by hand.
+- The pipeline makes the schedule again on each run. Do not edit `plan.json` by hand. The one permitted edit is to remove `note` values from the live `plan.json`, to get new notes.
 - The optional `holidays.yaml` and `evolution_tracks.yaml` files hold personal data. Git ignores them.
 
 ## Deployment Gotchas

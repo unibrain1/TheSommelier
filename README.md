@@ -87,7 +87,6 @@ docker compose down && docker compose up -d
 | [Menu Guide](docs/menu-guide.md) | Write menu entries for the best pairings. |
 | [Plan configuration](docs/plan-configuration.md) | Holidays in `holidays.yaml` and evolution tracks in `evolution_tracks.yaml`. |
 | [The container](docs/the-container.md) | The sync, your files, and the health check. |
-| [Upgrade from v3.x](docs/upgrade-from-v3.md) | Move from a v3.x checkout to the image. |
 | [How it works](docs/how-it-works.md) | The sync steps, the ranking of wines, and the pairing. |
 | [Run from a checkout](docs/running-from-a-checkout.md) | Develop, or build the image yourself. |
 | [Suggestions](docs/suggestions.md) | Optional tips, such as 1Password. |

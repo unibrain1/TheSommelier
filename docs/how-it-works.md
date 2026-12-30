@@ -16,7 +16,7 @@ Each sync runs these steps:
 8. Write `status.json` for the [status page](features.md#status-page). A sync that stops also writes it, before the fail ping, if the site folder exists.
 9. If `HEALTHCHECK_URL` is set, ping Healthchecks.io. The success ping shows the warning count. The fail ping names the step that stopped the sync.
 
-The sync builds the schedule again from scratch each time. CellarTracker is the source of all wine data. Claude writes the tasting notes for new or changed weeks. The sync keeps the note of a week while the wine and its urgent, evolution and occasion marks stay the same. A new score, window, CellarTracker note or community note does not change a kept note. The rules do the rest, so the same cellar on the same day gives the same plan, apart from the Claude notes.
+The sync builds the schedule again from scratch each time. CellarTracker is the source of all wine data. Claude writes a tasting note for each week that has no kept note. The sync keeps the note of a week while the wine and its urgent, evolution and occasion marks stay the same. A new score, window, CellarTracker note or community note does not change a kept note. The rules do the rest, so the same cellar on the same day gives the same plan, apart from the Claude notes.
 
 ## How wines are prioritized
 
@@ -59,9 +59,11 @@ The CellarTracker community notes add a small signal. It uses recent score chang
 
 The sync fills the plan in three stages, so the most urgent bottles get a place first:
 
-1. **Weeks 1–8** — Only past-peak and expiring wines.
+1. **Weeks 1–8** — Past-peak and expiring wines.
 2. **Weeks 9–16** — Wines that expire soon also join.
 3. **Weeks 17–52** — All other wines, ranked by score.
+
+A week with no bottle for its stage takes the best other wine.
 
 Evolution tracks and holidays reserve their weeks first. See [Plan configuration](plan-configuration.md).
 
@@ -74,7 +76,7 @@ The plan never schedules some bottles, even if they score well:
 
 ## Food-wine pairing
 
-The sync compares your meal plan with your cellar and suggests a wine for each meal. If Claude is on, it also reads the menu text for details such as the protein, the preparation and the richness. Without Claude, it matches keywords in the meal title and description.
+The sync compares your meal plan with your cellar and suggests a wine for each meal. If Claude is on, it also reads the menu text for details such as the protein, the preparation and the richness. Without Claude, it matches keywords in the meal title and description of a new meal. A meal that Claude read before keeps those details while its date and name stay the same.
 
 - The suggestion favors bottles that need drinking soon.
 - Each meal gets a different bottle.
