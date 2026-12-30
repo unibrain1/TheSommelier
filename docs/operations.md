@@ -8,7 +8,7 @@ The container runs a sync on a schedule. A sync fetches your CellarTracker cella
 
 ## Your files
 
-- `sommelier-data` is a Docker volume. It keeps the plan, the saved notes and the site. Keep it to keep your history.
+- `sommelier-data` is a Docker volume. It keeps the plan, the saved notes, the [cellar history](architecture.md#cellar-history) and the site. Keep it to keep your history.
 - The `config` folder next to `compose.yaml` holds your optional `holidays.yaml` and `evolution_tracks.yaml`.
 
 To keep the data in a host folder instead of a volume, follow the comments in `compose.yaml`. Use the same folder for both services, and let user 1000 write to it.
@@ -136,7 +136,7 @@ Read the log with `docker compose logs the-sommelier`. A step name, such as `fet
 | `ERROR: Inventory parse failed` or `ERROR: Menu parse failed`, step `parse` | The downloaded file could not be read. The lines before give the error. | Read the error. For the menu, check the calendar URL. |
 | `ERROR: Plan generation failed`, step `plan` | A plan file is not valid, or there are too few bottles for 52 weeks. | For a line `Error:` with a file and a field, fix that field. See [Plan configuration](plan-configuration.md). For `Ran out of schedulable bottles`, the cellar has too few bottles that the plan can use, or CellarTracker did not send your inventory. Check `inventory.tsv` in the data folder, then `USERNAME` and `PASSWORD`. |
 | `ERROR: Compare failed`, step `compare`, or `ERROR: Pairing failed`, step `pairing` | The script stopped with an error. | Read the error before the line. Report it if the next sync also fails. |
-| Fail ping for step `community notes`, `notes`, `menu enrichment`, `publish`, `home assistant` or `digest` | A signal stopped the sync, or the step had an error that the sync does not expect, such as a full disk. | Read the log. Check the disk space and the volume. Then start a sync with `docker compose run --rm run-now`. |
+| Fail ping for step `history`, `community notes`, `notes`, `menu enrichment`, `publish`, `home assistant` or `digest` | A signal stopped the sync, or the step had an error that the sync does not expect, such as a full disk. | Read the log. Check the disk space and the volume. Then start a sync with `docker compose run --rm run-now`. |
 | `ERROR: Status file write failed`, or the warning `Status file write failed` | The sync could not write `status.json`, and it removed the old file. | Check the disk space and the owner of the volume. |
 | `WARNING: Next run not computed: SYNC_SCHEDULE not valid` or `WARNING: Next run not computed: time zone not valid` | The sync cannot calculate the next sync time. It does not support some schedules that the scheduler accepts, such as `@hourly`, 6 fields or `0 6 */2 * 1`. | Use 5-field cron expressions. If you set both the day and the weekday, do not start either one with `*`. Set `TZ` to a zone name, such as `America/Los_Angeles`. Without a next sync time, **Old** shows after 600 minutes. |
 | `WARNING: <feature> is off. Missing or not valid: <names>` | Some settings of the feature are set, but not all are present and valid. | Set or correct the named settings, or remove all settings of the feature. |
@@ -145,6 +145,7 @@ Read the log with `docker compose logs the-sommelier`. A step name, such as `fet
 | `WARNING: <name> uses http. The value holds a secret. Use https.` | A secret URL starts with `http://`. | Use the `https://` URL. |
 | `WARNING: HEALTH_MAX_AGE_MINUTES is not a positive integer. The health check uses 600.` | The value is not a whole number above 0. | Correct or remove the value. |
 | `CellarTracker notes fetch failed`, `CellarTracker food tags fetch failed`, `CellarTracker consumed fetch failed` or `Consumed parse failed` | One optional CellarTracker download failed. The sync continues without that data. | No action for one failure. If it repeats, read the error in the log. |
+| `Cellar history was not recorded` | The inventory is empty or has a wine with no ID, or `history.db` could not be written. | Read the line `record_history:` in the log. Check the CellarTracker download and the data volume. Do not delete `history.db`. |
 | `Community notes fetch failed — continuing without community notes` | The feed did not answer, is not valid XML or has no item that the sync can read. A token that stopped working gives a login page. A cache file that cannot be read also gives this warning. | Check `CT_COMMUNITY_NOTES_RSS`. If the log says that the file could not be read, check the file permissions and the data mount. Do not delete the file. |
 | `Community notes incomplete — some feed items skipped` | The sync could not read some feed items. | No action for one failure. |
 | `Community notes cache is corrupt — repair or delete community_notes.json` | The saved notes file is not valid. The sync does not write over it. | Repair or delete the file. A deleted file loses the notes collected before. |

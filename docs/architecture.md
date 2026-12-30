@@ -11,23 +11,28 @@ How the sync builds the plan, how it ranks wines, how it pairs wine with food, a
 1. Check the settings.
 2. Fetch your CellarTracker inventory, notes, food tags and consumption history. If the menu feature is on, also fetch your Google Calendar menu. If it is off, remove the menu and pairing suggestion files of earlier runs.
 3. Read the inventory, the consumption history and the menu into JSON files.
-4. If the community notes feature is on, fetch the CellarTracker community notes. If it is off, check the saved notes file.
-5. Build a 52-week plan from drinking windows, seasons, evolution tracks and holidays. Copy the tasting note of each week from the last plan when the week holds the same wine with the same urgent, evolution and occasion marks.
-6. If Claude is on, ask Claude for a note for each other week.
-7. Compare the plan with your inventory.
-8. If the menu and Claude features are on, ask Claude for the food details of each new meal.
-9. If the menu feature is on, suggest a pairing for each meal.
-10. Publish the plan, the comparison report and the pairings to the site.
-11. If Home Assistant is on (`HA_ENABLED`), write `thisweek.json` and `today.json`. If it is off, remove them.
-12. Write the morning digest files.
-13. Write `status.json` for the [status page](operations.md#status-page).
-14. If `HEALTHCHECK_URL` is set, ping Healthchecks.io.
+4. Save a snapshot of the cellar for the day in `history.db` in the data folder, so that the [cellar history](#cellar-history) grows over time.
+5. If the community notes feature is on, fetch the CellarTracker community notes. If it is off, check the saved notes file.
+6. Build a 52-week plan from drinking windows, seasons, evolution tracks and holidays. Copy the tasting note of each week from the last plan when the week holds the same wine with the same urgent, evolution and occasion marks.
+7. If Claude is on, ask Claude for a note for each other week.
+8. Compare the plan with your inventory.
+9. If the menu and Claude features are on, ask Claude for the food details of each new meal.
+10. If the menu feature is on, suggest a pairing for each meal.
+11. Publish the plan, the comparison report and the pairings to the site.
+12. If Home Assistant is on (`HA_ENABLED`), write `thisweek.json` and `today.json`. If it is off, remove them.
+13. Write the morning digest files.
+14. Write `status.json` for the [status page](operations.md#status-page).
+15. If `HEALTHCHECK_URL` is set, ping Healthchecks.io.
 
-A step that the sync needs stops the run when it fails. If the run stops before step 10, the site keeps the last plan. If it stops after step 10 copies the plan, the site already has the new plan. An optional step that fails adds a warning, and the run continues. When a step stops the run, the sync writes `status.json` if the site folder exists. If `HEALTHCHECK_URL` is set, it then sends the fail ping.
+A step that the sync needs stops the run when it fails. If the run stops before step 11, the site keeps the last plan. If it stops after step 11 copies the plan, the site already has the new plan. An optional step that fails adds a warning, and the run continues. When a step stops the run, the sync writes `status.json` if the site folder exists. If `HEALTHCHECK_URL` is set, it then sends the fail ping.
 
 The digest email is not a sync step. `send_digest.sh` sends it on its own schedule.
 
 The sync builds the schedule again from scratch each time. CellarTracker is the source of all wine data. New data does not change a kept tasting note. The sync does not keep a note when the data changes the wine's urgent, evolution or occasion mark. Scripts with fixed rules do the planning.
+
+## Cellar history
+
+`history.db` is a SQLite database. Its `snapshot` table has one row for each wine for each day, with the quantity, estimated value, drinking window and CellarTracker score. The last sync of a day replaces the earlier rows of that day. CellarTracker cannot give this history again, so include the data folder in your backups. If the sync cannot save the snapshot, it shows a warning and continues.
 
 ## Data sources
 
@@ -54,6 +59,7 @@ The Python scripts in `scripts/`:
 | --- | --- |
 | `settings.py` | All environment rules. |
 | `parse_inventory.py`, `parse_consumed.py`, `parse_menu.py` | Read the downloaded files. |
+| `record_history.py` | Save the daily snapshot of the cellar. |
 | `fetch_community_notes.py` | Fetch and save the community notes. |
 | `generate_plan.py`, `scoring.py`, `plan_file.py` | Build the plan. |
 | `generate_notes.py` | Ask Claude for tasting notes. |
