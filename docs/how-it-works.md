@@ -59,9 +59,11 @@ The CellarTracker community notes add a small signal. It uses recent score chang
 
 The sync fills the plan in three stages, so the most urgent bottles get a place first:
 
-1. **Weeks 1–8** — Only past-peak and expiring wines.
+1. **Weeks 1–8** — Past-peak and expiring wines.
 2. **Weeks 9–16** — Wines that expire soon also join.
 3. **Weeks 17–52** — All other wines, ranked by score.
+
+A week with no bottle for its stage takes the best other wine.
 
 Evolution tracks and holidays reserve their weeks first. See [Plan configuration](plan-configuration.md).
 

@@ -40,7 +40,7 @@ Production runs the published image on the owner's homelab server, from the Home
 - Weeks begin on Monday.
 - Do not duplicate `urgency_score`, `normalize`, `TYPE_TO_BADGE` or `CURRENT_YEAR`. They are in `scripts/wine_utils.py`.
 - `scripts/settings.py` owns all env rules. Do not read `os.environ` for settings in other scripts.
-- The pipeline makes the schedule again on each run. Do not edit `plan.json` by hand.
+- The pipeline makes the schedule again on each run. Do not edit `plan.json` by hand. The one permitted edit is to remove `note` values from the live `plan.json`, to get new notes.
 - The optional `holidays.yaml` and `evolution_tracks.yaml` files hold personal data. Git ignores them.
 
 ## Deployment Gotchas

@@ -5,6 +5,7 @@ import json
 import os
 import re
 import sys
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ import yaml
 import generate_plan
 import plan_file
 import settings
+from wine_utils import CURRENT_YEAR
 
 REPO = Path(__file__).resolve().parent.parent
 HOLIDAYS_SAMPLE = REPO / "config" / "holidays.yaml.sample"
@@ -187,29 +189,17 @@ def test_log_line_per_file(tmp_path, capsys, has_holidays, has_tracks):
         assert f"Loaded {t}" not in out
 
 
-# --- the old plan.yaml ------------------------------------------------------
+# --- a leftover plan.yaml ----------------------------------------------------
 
 
-def test_old_plan_yaml_warns_and_is_ignored(tmp_path, capsys):
-    old = tmp_path / "plan.yaml"
-    old.write_text(HOLIDAY.replace("name: X", "name: OldFileDay"), encoding="utf-8")
+def test_leftover_plan_yaml_is_silent_and_unused(tmp_path, capsys):
+    (tmp_path / "plan.yaml").write_text(HOLIDAY, encoding="utf-8")
+
     config = plan_file.load(tmp_path)
-    captured = capsys.readouterr()
-    for word in ("plan.yaml", "holidays.yaml", "evolution_tracks.yaml"):
-        assert word in captured.err
-    assert "WARNING" in captured.err
-    assert "OldFileDay" not in [h[0] for h in config.holidays]
+
     assert config.holidays == LITERAL_DEFAULTS
-
-
-def test_no_old_file_gives_no_warning(tmp_path, capsys):
-    plan_file.load(tmp_path)
+    assert config.evolution_tracks == []
     assert capsys.readouterr().err == ""
-
-
-def test_old_plan_yaml_is_not_read_even_when_invalid(tmp_path):
-    (tmp_path / "plan.yaml").write_text("not: [valid\n", encoding="utf-8")
-    assert plan_file.load(tmp_path).holidays == LITERAL_DEFAULTS
 
 
 # --- the samples (no personal data) ----------------------------------------
@@ -494,6 +484,17 @@ def test_yaml_syntax_error_names_the_file_and_line(tmp_path, file, text):
     )
 
 
+@pytest.mark.parametrize("file", [plan_file.HOLIDAYS_FILE, plan_file.TRACKS_FILE])
+@pytest.mark.parametrize("value", ["2024-02-30", "2024-13-01", "!!int Zéphyrine"])
+def test_value_yaml_cannot_build_names_the_file(tmp_path, file, value):
+    (tmp_path / file).write_text(f"day: {value}\n", encoding="utf-8")
+    with pytest.raises(plan_file.PlanConfigError) as excinfo:
+        plan_file.load(tmp_path)
+    assert str(excinfo.value).startswith(f"{tmp_path / file}: ")
+    # These files hold personal data, so the log must not repeat a value.
+    assert "Zéphyrine" not in str(excinfo.value)
+
+
 @pytest.mark.parametrize(
     "file,key",
     [
@@ -532,28 +533,7 @@ def test_folder_that_cannot_be_searched_is_an_error_not_the_defaults(tmp_path):
             plan_file.load(folder)
     finally:
         folder.chmod(0o755)
-    # Name the folder, not plan.yaml, which this host does not have.
     assert str(e.value).startswith(f"{folder}: cannot search the folder")
-    assert plan_file.OLD_FILE not in str(e.value)
-
-
-@pytest.mark.skipif(
-    not hasattr(os, "geteuid") or os.geteuid() == 0,
-    reason="root can search a folder with mode 000",
-)
-def test_holidays_file_in_a_folder_that_cannot_be_searched_is_an_error(tmp_path):
-    # load() checks plan.yaml first, so call the per-file step on its own.
-    folder = tmp_path / "config"
-    folder.mkdir()
-    (folder / plan_file.HOLIDAYS_FILE).write_text("holidays: []\n", encoding="utf-8")
-    folder.chmod(0)
-    try:
-        with pytest.raises(plan_file.PlanConfigError, match="cannot search the folder"):
-            plan_file._load_file(
-                folder / plan_file.HOLIDAYS_FILE, plan_file.parse_holidays, "x"
-            )
-    finally:
-        folder.chmod(0o755)
 
 
 def test_config_dir_that_is_a_file_is_an_error_not_the_defaults(tmp_path):
@@ -654,3 +634,54 @@ def test_custom_birthday_in_holidays_file_is_in_the_plan(run_main):
     out, _, _ = run_main(holidays=birthday)
     weeks = json.loads(out.read_text(encoding="utf-8"))["allWeeks"]
     assert any(w["occasion"] and "Birthday" in w["occasion"] for w in weeks)
+
+
+def test_generate_plan_evolution_track_takes_season_week_and_holiday(
+    monkeypatch, tmp_path
+):
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(CURRENT_YEAR, 1, 5)
+
+    for name in settings.ALL_VARS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    # An early January start ends the plan in December, so it holds one track
+    # season. A later start also reaches the year-2 pass, which can reserve the
+    # last week of the plan outside the season.
+    monkeypatch.setattr(generate_plan, "date", FixedDate)
+    config_dir = write(
+        tmp_path,
+        holidays="holidays:\n  - name: Cellar Day\n    month: 11\n    day: 14\n",
+        tracks=(
+            "evolution_tracks:\n  - label: Zéphyrine\n"
+            "    name_fragment: zéphyrine\n"
+            "    season_months: [10, 11]\n    preferred_month: 11\n"
+        ),
+    )
+    matching = "Domaine Exemple ZÉPHYRINE Pinot Noir"
+    # The filler labels together have enough bottles to fill the other weeks.
+    inventory = [
+        {**WINE, "iWine": "2", "Wine": matching, "Vintage": 2017, "Quantity": 3,
+         "EndConsume": CURRENT_YEAR + 6},
+        {**WINE, "iWine": "3", "Wine": matching, "Vintage": 2016, "Quantity": 3,
+         "EndConsume": CURRENT_YEAR + 4},
+        *(
+            {**WINE, "iWine": str(10 + n), "Wine": f"Filler Red {n}", "Quantity": 10}
+            for n in range(10)
+        ),
+    ]  # fmt: skip
+
+    weeks = generate_plan.generate_plan(inventory, plan_file.load(config_dir))[
+        "allWeeks"
+    ]
+
+    evolution = [w for w in weeks if w["evolution"]]
+    assert len(evolution) == 1
+    # The vintage whose window closes first is the one to follow.
+    assert (evolution[0]["name"], evolution[0]["vintage"]) == (matching, "2016")
+    assert datetime.strptime(evolution[0]["date"], "%b %d, %Y").month in (10, 11)
+    # The track takes the holiday, so no second week is anchored to it.
+    anchored = [w["occasion"] for w in weeks if "Cellar Day" in (w["occasion"] or "")]
+    assert anchored == ["Cellar Day — Zéphyrine evolution"]

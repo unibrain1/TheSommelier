@@ -292,8 +292,7 @@ def harness(tmp_path, server) -> Harness:
     shutil.copytree(
         REPO / "scripts",
         app / "scripts",
-        # A v3 plan_config.py of the owner can still be in scripts/.
-        ignore=shutil.ignore_patterns("__pycache__", "plan_config.py"),
+        ignore=shutil.ignore_patterns("__pycache__"),
     )
     # The samples, not the personal config files of the owner.
     (app / "config").mkdir()
