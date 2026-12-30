@@ -22,4 +22,5 @@ The mockup differs from #249 in these places:
 - Past days of this week are not dimmed.
 - The update time is fixed text.
 - The year for "Due soon" is fixed at 2026.
+- A pairing with no confidence value in the data shows a sample one.
 - The Insights and Status screens are placeholders.
