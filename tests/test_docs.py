@@ -371,7 +371,7 @@ def test_features_gives_the_logo_rule():
 def test_digest_exit_5_is_documented():
     rules = _text(".claude/rules/pipeline.md")
     assert "5 for a send whose sent date it could not save" in rules
-    section = _section(_text("docs/features.md"), "## Healthchecks.io ping")
+    section = _section(_text("docs/operations.md"), "## Alerts")
     assert "the sent date is not saved" in section
     assert (
         "`Digest sent, but the sent date was not saved. The next scheduled run "
@@ -433,8 +433,43 @@ def test_every_relative_link_and_anchor_resolves(name):
     assert bad == []
 
 
-# menu.md and configuration.md hold the content of these pages now.
-REMOVED_PAGES = ("menu-plan.md", "menu-guide.md", "suggestions.md")
+# Other pages of docs/ hold the content of these pages now.
+REMOVED_PAGES = (
+    "menu-plan.md",
+    "menu-guide.md",
+    "suggestions.md",
+    "the-container.md",
+    "how-it-works.md",
+    "running-from-a-checkout.md",
+)
+
+
+def test_the_docs_folder_holds_these_pages_only():
+    assert sorted(p.name for p in (REPO / "docs").glob("*.md")) == [
+        "architecture.md",
+        "configuration.md",
+        "features.md",
+        "home-assistant.md",
+        "menu.md",
+        "operations.md",
+        "plan-configuration.md",
+    ]
+
+
+def test_the_symptom_table_names_each_pipeline_error_and_step():
+    section = _section(_text("docs/operations.md"), "## Symptoms and fixes")
+    rows = [line for line in section.splitlines() if line.startswith("|")]
+    table = "\n".join(rows)
+    script = _text("pipeline.sh")
+    errors = re.findall(r'log_err "ERROR: ([^"]+)"', script)
+    steps = re.findall(r'^\s*STEP="([^"]+)"', script, re.M)
+
+    assert rows[0] == "| Symptom | Cause | Fix |"
+    assert [row for row in rows if len(row.strip("|").split("|")) != 3] == []
+    # A broken regex must not pass with an empty list.
+    assert len(errors) >= 8 and len(steps) >= 12
+    assert [error for error in errors if error not in table] == []
+    assert [step for step in steps if f"`{step}`" not in table] == []
 
 
 @pytest.mark.parametrize("page", REMOVED_PAGES)
@@ -462,7 +497,7 @@ def test_the_readme_lists_the_status_tab_and_only_user_pages():
 
     features = _section(text, "## Features")
     assert "- **Status tab**" in features
-    assert "](docs/features.md#status-page)" in features
+    assert "](docs/operations.md#status-page)" in features
     assert "CLAUDE.md" not in _section(text, "## Documentation")
 
 
@@ -531,7 +566,7 @@ def test_each_sample_names_its_own_target_file(name):
 
 
 def test_the_tag_table_lists_the_tags_that_the_workflow_publishes():
-    text = _text("docs/the-container.md")
+    text = _text("docs/operations.md")
     table = text.split("\n| Tag | Content |\n", 1)[1].split("\n\n", 1)[0]
 
     assert re.findall(r"^\| `([^`]+)` \|", table, re.M) == [
@@ -546,13 +581,13 @@ def test_the_tag_table_lists_the_tags_that_the_workflow_publishes():
 
 def test_no_current_doc_names_the_old_edge_version():
     names = _current_docs()
-    assert {"docs/the-container.md", ".claude/rules/container.md"} <= set(names)
+    assert {"docs/operations.md", ".claude/rules/container.md"} <= set(names)
 
     assert [name for name in names if "edge-<sha" in _text(name)] == []
 
 
 def test_the_user_doc_does_not_say_that_a_milestone_branch_publishes():
-    assert "milestone" not in _text("docs/the-container.md").lower()
+    assert "milestone" not in _text("docs/operations.md").lower()
 
 
 def test_the_container_rules_name_the_version_build_arg():
