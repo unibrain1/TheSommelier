@@ -65,8 +65,8 @@ def _current_docs() -> list[str]:
         check=True,
     ).stdout.split()
     names += tracked
-    # A worktree is a copy of the repo. The deploy skill is local to the owner,
-    # is not in git, and describes the old production host until #116.
+    # A worktree is a copy of the repo. The deploy skill is local to the owner
+    # and is not in git, so it has its own test below.
     skip = (".claude/worktrees/", ".claude/skills/deploy/")
     return sorted(n for n in set(names) if not n.startswith(skip))
 
@@ -454,3 +454,97 @@ def test_each_sample_names_its_own_target_file(name):
     text = _text(f"config/{name}.sample")
     base = "https://raw.githubusercontent.com/unibrain1/TheSommelier/main/"
     assert f"-fsSLo config/{name} {base}config/{name}.sample" in text
+
+
+# --- Image tags and the build arg ------------------------------------------
+
+
+def test_the_tag_table_lists_the_tags_that_the_workflow_publishes():
+    text = _text("docs/the-container.md")
+    table = text.split("\n| Tag | Content |\n", 1)[1].split("\n\n", 1)[0]
+
+    assert re.findall(r"^\| `([^`]+)` \|", table, re.M) == [
+        "X.Y.Z",
+        "X.Y.Z-rc.N",
+        "X.Y",
+        "latest",
+        "edge",
+        "sha-<commit>",
+    ]
+
+
+def test_no_current_doc_names_the_old_edge_version():
+    names = _current_docs()
+    assert {"docs/the-container.md", ".claude/rules/container.md"} <= set(names)
+
+    assert [name for name in names if "edge-<sha" in _text(name)] == []
+
+
+def test_the_user_doc_does_not_say_that_a_milestone_branch_publishes():
+    assert "milestone" not in _text("docs/the-container.md").lower()
+
+
+def test_the_container_rules_name_the_version_build_arg():
+    section = _section(_text(".claude/rules/container.md"), "## Docker Deployment")
+
+    assert "`VERSION=pr`" in section
+    assert "`VERSION=edge`" in section
+    assert "The build arg `VERSION` " in section
+
+
+def test_the_site_reviewer_names_the_version_build_arg():
+    text = _text(".claude/agents/site-reviewer.md")
+
+    assert "| `version.json` | The `Dockerfile` (build arg `VERSION`) |" in text
+
+
+def test_the_update_steps_change_the_pinned_version():
+    section = _section(_text("README.md"), "### Update")
+
+    assert "change the version in its `image:` line" in section
+
+
+# --- The local deploy skill ------------------------------------------------
+
+DEPLOY_SKILL = ".claude/skills/deploy/SKILL.md"
+TAG_PUSH = re.compile(
+    r"git\s+tag\b|git\s+push\b|--tags\b|tag[- ]push|"
+    r"\bpush(?:es|ed)?\s+(?:a|the)\s+(?:\w+\s+)?tag\b",
+    re.I,
+)
+
+
+def _step_numbers(section: str) -> list[int]:
+    return [int(n) for n in re.findall(r"^(\d+)\. ", section, re.M)]
+
+
+# Git ignores the skill, so CI and a new clone skip this test.
+@pytest.mark.skipif(
+    not (REPO / DEPLOY_SKILL).is_file(), reason="the deploy skill is not in git"
+)
+def test_the_deploy_skill_deploys_by_a_pin_change():
+    text = _text(DEPLOY_SKILL)
+    prose = " ".join(text.split())
+    procedure = _section(text, "## Procedure")
+    steps = " ".join(procedure.split())
+    rollback = _section(text, "## Roll back")
+
+    assert "A deploy is a pull request in `homelab-stacks`" in prose
+    numbers = _step_numbers(procedure)
+    assert len(numbers) >= 5 and numbers == list(range(1, len(numbers) + 1))
+    for part in (
+        "gh run list",
+        "publish-image.yml",
+        "`X.Y.Z@sha256:<digest>`",
+        "Wait for the pull agent",
+        "https://the-sommelier.unibrain.org/version.json",
+    ):
+        assert part in steps, part
+    assert _step_numbers(rollback)[:2] == [1, 2]
+    # Only the first step: later text names homelab-stacks for other reasons.
+    first = " ".join(rollback.split("\n1. ", 1)[1].split("\n2. ", 1)[0].split())
+    assert "In `homelab-stacks`, open a PR" in first, first
+
+    assert TAG_PUSH.findall(prose) == []
+    edge = [line for line in text.splitlines() if re.search(r"\bedge\b", line)]
+    assert [line for line in edge if not line.startswith("Never pin")] == []

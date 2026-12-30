@@ -69,7 +69,7 @@ docker compose run --rm run-now
 
 ### Update
 
-A new release is a new image. The container does not update itself.
+A new release is a new image. The container does not update itself. Your `compose.yaml` names one exact release, so first change the version in its `image:` line. Then run:
 
 ```bash
 docker compose pull
