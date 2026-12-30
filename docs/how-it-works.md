@@ -89,4 +89,4 @@ Each meal has one of three results:
 - **Sommelier Pick** (blue) — The planned wine does not match, or matches only in part, so the sync suggests a better bottle from your cellar.
 - **No Match** (muted) — The meal has no known food words, or no other bottle in your cellar fits it better. Enjoy the planned wine.
 
-To write meal entries that pair well, see the [Menu Guide](menu-guide.md).
+To write meal entries that pair well, see [Write menu entries](menu.md#write-menu-entries).
