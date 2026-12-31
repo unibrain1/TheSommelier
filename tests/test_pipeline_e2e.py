@@ -2440,3 +2440,91 @@ def test_signal_during_a_sync_writes_a_failed_status_and_pings(harness, sig, cod
     assert status["result"] == "failed"
     assert status["failed_step"] == "digest"
     assert harness.server.paths == [f"/{KEY_CANARY}/the-sommelier/fail"]
+
+
+# --- A rejected CellarTracker login -------------------------------------------
+
+# CellarTracker answers a rejected login with HTTP 200 and this page, so
+# `curl -f` takes it as a good reply.
+LOGIN_PAGE = (
+    "<html><body>You are currently not logged into CellarTracker.</body></html>"
+)
+LOGIN_ERROR = "ERROR: CellarTracker rejected the login — check USERNAME and PASSWORD"
+
+
+def test_rejected_login_on_inventory_fails_the_fetch_step_and_keeps_the_plan(harness):
+    plan = Path(harness.env["SITE_DIR"]) / "plan.json"
+    first = harness.run("fetch_docker.sh")
+    assert first.returncode == 0, _output(first)
+    before = plan.stat().st_mtime_ns
+    (harness.fixtures / "inventory.tsv").write_text(LOGIN_PAGE, encoding="latin-1")
+
+    second = harness.run("fetch_docker.sh")
+
+    assert second.returncode != 0, _output(second)
+    assert LOGIN_ERROR in second.stderr, _output(second)
+    assert LOGIN_ERROR not in second.stdout
+    for secret in (FAKE_USER, FAKE_PASSWORD):
+        assert secret not in second.stdout + second.stderr
+    assert _status(harness)["failed_step"] == "fetch"
+    assert plan.stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize(
+    ("fixture", "warning"),
+    [
+        (
+            "notes.tsv",
+            "- WARNING: CellarTracker notes fetch failed — continuing without notes",
+        ),
+        (
+            "foodtags.tsv",
+            "- WARNING: CellarTracker food tags fetch failed — "
+            "continuing without food tags",
+        ),
+        (
+            "consumed.tsv",
+            "- WARNING: CellarTracker consumed fetch failed — "
+            "continuing without consumed data",
+        ),
+    ],
+    ids=["Notes", "FoodTags", "Consumed"],
+)
+def test_rejected_login_on_optional_table_warns_and_removes_the_reply(
+    harness, fixture, warning
+):
+    (harness.fixtures / fixture).write_text(LOGIN_PAGE, encoding="latin-1")
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    assert LOGIN_ERROR in result.stderr, _output(result)
+    _, listed = _warning_lines(harness.server.posts[-1][1])
+    assert warning in listed
+    assert not (Path(harness.env["DATA_DIR"]) / fixture).exists()
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        # A real export starts with a tab-separated header. A note can quote
+        # the text of the login page.
+        "\t".join(NOTES_HEADER)
+        + "\n200001\tTest Estate Cabernet\t1/1/2026\t"
+        + "The shop page said: You are currently not logged into CellarTracker.\n",
+        # The message names the login, so another error page must not match.
+        "<html><body>Service unavailable.</body></html>",
+    ],
+    ids=["export-that-quotes-the-text", "other-page"],
+)
+def test_reply_that_is_not_the_login_page_is_kept_with_no_warning(harness, reply):
+    (harness.fixtures / "notes.tsv").write_text(reply, encoding="latin-1")
+
+    result = harness.run("fetch_docker.sh", extra=_enable_healthcheck(harness))
+
+    assert result.returncode == 0, _output(result)
+    assert LOGIN_ERROR not in result.stderr
+    _, listed = _warning_lines(harness.server.posts[-1][1])
+    assert not [line for line in listed if "CellarTracker" in line]
+    saved = Path(harness.env["DATA_DIR"]) / "notes.tsv"
+    assert saved.read_text(encoding="latin-1") == reply
