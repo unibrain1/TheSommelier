@@ -17,6 +17,8 @@ $DATA_DIR/site, and CONFIG_DIR (the folder of the plan files) defaults to
 /config.
 HEALTH_MAX_AGE_MINUTES defaults to 600. A value that is not a positive integer
 gives the default, and check logs a warning.
+CELLAR_HISTORY_START (YYYY-MM-DD, from 1900, not in the future) is optional. With an
+invalid value, check logs a warning and the Cellar Insights data is not built.
 get removes each blank entry (between ";") of SYNC_SCHEDULE or
 DIGEST_SEND_SCHEDULE. A value with no entry left gives the default and a
 warning. Only SYNC_SCHEDULE can hold more than one cron expression.
@@ -38,6 +40,7 @@ import os
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -96,6 +99,8 @@ REMOVED_FLAGS: dict[str, str] = {
     "COMMUNITY_NOTES_ENABLED": "community_notes",
 }
 
+# An older year in a date is a typing error.
+FIRST_YEAR = 1900
 DEFAULT_DATA_DIR = "/data"
 DEFAULT_CONFIG_DIR = "/config"
 DEFAULT_SMTP_HOST = "smtp.gmail.com"
@@ -133,6 +138,7 @@ ALL_VARS: tuple[str, ...] = (
     "SMTP_PORT",
     "SMTP_FROM",
     "HEALTH_MAX_AGE_MINUTES",
+    "CELLAR_HISTORY_START",
     "SYNC_SCHEDULE",
     "DIGEST_SEND_SCHEDULE",
     UNUSED_ANTHROPIC_VAR,
@@ -484,6 +490,32 @@ def health_max_age_minutes() -> int:
     return _health_max_age() or DEFAULT_HEALTH_MAX_AGE_MINUTES
 
 
+def history_start(today: date | None = None) -> date | None:
+    """Return the first date of the cellar history, or None when it is not set.
+
+    today defaults to the current date. Raises SettingError when the value is
+    not a date in the form YYYY-MM-DD, or when it is before 1900 or after today.
+    """
+    raw = _env("CELLAR_HISTORY_START")
+    if not raw:
+        return None
+    try:
+        start = date.fromisoformat(raw)
+    except ValueError:
+        start = None
+    # fromisoformat also accepts other ISO forms, such as 20220404.
+    if (
+        start is None
+        or start.isoformat() != raw
+        or not date(FIRST_YEAR, 1, 1) <= start <= (today or date.today())
+    ):
+        raise SettingError(
+            "ERROR: CELLAR_HISTORY_START is not valid. "
+            "Use a date in the form YYYY-MM-DD, from 1900, that is not in the future."
+        )
+    return start
+
+
 def _schedule(var: str, default: str, multiple: bool) -> str:
     # Each entry goes into the crontab as given. A newline would add a crontab
     # line that runs any command.
@@ -562,6 +594,15 @@ def check_lines() -> tuple[list[str], list[str], list[str]]:
             f"The health check uses {DEFAULT_HEALTH_MAX_AGE_MINUTES}."
         )
         if _unresolved(_env("HEALTH_MAX_AGE_MINUTES")):
+            warnings.append(OP_WARNING)
+    try:
+        history_start()
+    except SettingError:
+        warnings.append(
+            "WARNING: CELLAR_HISTORY_START is not a date in the form YYYY-MM-DD, "
+            "or it is before 1900 or in the future. The Cellar Insights page has no data."
+        )
+        if _unresolved(_env("CELLAR_HISTORY_START")):
             warnings.append(OP_WARNING)
     # Each URL holds a secret, which http sends as clear text.
     on = {state.name: state.on for state in states}

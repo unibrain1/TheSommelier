@@ -12,7 +12,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 STATUS = REPO / "site" / "status.html"
-PAGES = ("index.html", "plan.html", "picklist.html", "due.html")
+PAGES = ("index.html", "plan.html", "picklist.html", "due.html", "insights.html")
 OPERATIONS_DOC = REPO / "docs" / "operations.md"
 
 RESULTS = ("ok", "warning", "failed", "off", "not run")

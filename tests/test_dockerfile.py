@@ -190,6 +190,9 @@ def test_dockerignore_excludes(path):
         "site/index.html",
         "site/status.html",
         "site/status.css",
+        "site/insights.html",
+        "site/insights.js",
+        "site/insights.css",
     ],
 )
 def test_dockerignore_keeps_what_the_container_runs(path):

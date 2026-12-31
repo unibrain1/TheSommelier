@@ -1,0 +1,210 @@
+/* Insights: the hero, the charts and their motion. Loaded after style.css.
+   Each selector starts with .insights, so the site header does not change. */
+
+.insights .hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 24px 48px;
+  padding: 28px 24px;
+  background: linear-gradient(#ffffff, #f1e7dc);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.insights .intro { text-align: center; }
+.insights .title { font-size: clamp(2.2rem, 5vw, 3.4rem); font-weight: 700; line-height: 1; }
+.insights #insights-date { margin-top: 10px; }
+.insights .title em { color: #8b3a3a; font-weight: 500; }
+
+.insights .stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 12px 28px;
+  margin-top: 16px;
+}
+
+.insights .stats > div { display: flex; flex-direction: column; }
+.insights .stats b { font: 700 2rem/1.1 'Playfair Display', serif; }
+.insights .stats span { font-weight: 600; }
+
+.insights .rack { flex: 1 1 380px; max-width: 640px; min-width: 0; }
+.insights .rack .legend { margin: 8px 0 0; }
+
+.insights .stats:empty,
+.insights .rack:empty { display: none; }
+
+.insights small,
+.insights .chart-note { font-size: 0.85rem; color: var(--muted); }
+.insights .chart-note { margin-top: 10px; }
+
+/* Cards. --g is the share of the row that a card takes. */
+.insights .row { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
+
+.insights section {
+  display: flex;
+  /* A grow sum below 1 does not fill the row, so --g is times 10. */
+  flex: calc(var(--g) * 10) 1 calc(var(--g) * 330px);
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 18px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.insights section > svg { flex: none; }
+.insights section h2 { margin-bottom: 12px; font-size: 1.45rem; line-height: 1.2; }
+
+.insights .kicker {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #8b3a3a;
+}
+
+/* Chart parts */
+.insights svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.insights .legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  margin-bottom: 10px;
+  font-size: 0.85rem;
+}
+
+.insights .legend i,
+.insights li i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+
+.insights .ax { fill: var(--muted); font-size: 11px; }
+.insights .val { fill: var(--text); font-size: 11px; font-weight: 600; }
+.insights .note { fill: #8b3a3a; font: 700 14px 'Playfair Display', serif; }
+.insights .inb { fill: #ffffff; font-size: 11px; font-weight: 600; }
+.insights .area { fill: #8b3a3a; fill-opacity: 0.14; }
+.insights .draw { fill: none; stroke: #8b3a3a; stroke-width: 3; stroke-linejoin: round; }
+.insights .point { fill: #8b3a3a; stroke: #ffffff; stroke-width: 2; }
+.insights .hit { fill: transparent; }
+.insights .hit:hover { fill: #3e3f3a; fill-opacity: 0.12; }
+
+.insights .grape { align-items: center; }
+.insights .grape h2 { margin: 0; font-size: 2rem; }
+.insights .glass { max-width: 150px; margin: 0 auto 12px; }
+.insights .glass .line { fill: none; stroke: #3e3f3a; stroke-width: 3; stroke-linecap: round; }
+
+.insights .donutwrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+}
+
+.insights .donut { width: 180px; }
+.insights .donut .seg { fill: none; stroke-width: 6; stroke-dasharray: var(--p) calc(100 - var(--p)); }
+.insights .donut text { fill: #3e3f3a; font: 700 7px 'Playfair Display', serif; }
+.insights ul { list-style: none; text-align: left; }
+.insights li { margin: 6px 0; }
+
+.insights .prow {
+  display: grid;
+  grid-template-columns: minmax(90px, 185px) 1fr minmax(28px, auto);
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+  text-align: left;
+}
+
+.insights .prow i {
+  display: block;
+  width: var(--w);
+  height: 18px;
+  background: #325d88;
+  border-radius: 0 9px 9px 0;
+}
+
+/* Tables */
+.insights details { margin-top: 12px; text-align: left; }
+.insights summary { font-family: inherit; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.insights .scroll { overflow-x: auto; overflow-wrap: normal; }
+.insights table { border-collapse: collapse; font-size: 0.8rem; }
+
+.insights th,
+.insights td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--border-light);
+  text-align: right;
+}
+
+.insights .tip {
+  position: fixed;
+  z-index: 9;
+  display: none;
+  max-width: calc(100vw - 16px);
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #3e3f3a;
+  color: #ffffff;
+  font-size: 0.8rem;
+  pointer-events: none;
+}
+
+/* The labels of a chart shrink with its width. At 540px the smallest label is about 9px. */
+@media (max-width: 1000px) {
+  .insights section { flex-basis: 100%; }
+  .insights .chart { padding: 0 6px; overflow-x: auto; overflow-y: hidden; }
+  .insights .chart svg { min-width: 540px; }
+}
+
+@media (max-width: 640px) {
+  .insights .hero { padding: 24px 12px; }
+  .insights section { padding: 16px 8px; }
+}
+
+/* Motion. insights.js adds .motion to the page, and .on to a block that scrolls into view.
+   Without .motion, or with reduced motion, each element stays at its final state. */
+@media (prefers-reduced-motion: no-preference) {
+  .insights.motion .drop,
+  .insights.motion .pop,
+  .insights.motion .grow,
+  .insights.motion .growd { opacity: 0; transform-box: fill-box; }
+  .insights.motion .draw { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  .insights.motion .area { opacity: 0; }
+  .insights.motion .fill { transform: translateY(150px); }
+  .insights.motion .prow i { width: 0; }
+  .insights.motion .seg { stroke-dasharray: 0 100; }
+  .insights.motion .wipe { clip-path: inset(0 100% 0 0); }
+  .insights.motion section { opacity: 0; transform: translateY(30px); transition: 0.6s; }
+
+  .insights.motion section.on { opacity: 1; transform: none; }
+  .insights.motion .on .drop { animation: insights-drop 0.7s cubic-bezier(0.3, 1.5, 0.6, 1) var(--d) forwards; }
+  .insights.motion .on .pop { transform-origin: center; animation: insights-pop 0.5s cubic-bezier(0.3, 1.6, 0.6, 1) var(--d) forwards; }
+  .insights.motion .on .grow { transform-origin: bottom; animation: insights-grow 0.8s ease-out var(--d) forwards; }
+  .insights.motion .on .growd { transform-origin: top; animation: insights-grow 0.8s ease-out var(--d) forwards; }
+  .insights.motion .on .draw { animation: insights-draw 1.6s ease-in-out 0.2s forwards; }
+  .insights.motion .on .area { animation: insights-show 1s 1.2s forwards; }
+  .insights.motion .on .fill { transform: none; transition: transform 2s cubic-bezier(0.3, 0.7, 0.3, 1) 0.3s; }
+  .insights.motion .on .wave { animation: insights-wave 3s linear infinite; }
+  .insights.motion .on .prow i { width: var(--w); transition: width 1s ease-out var(--d); }
+  .insights.motion .on .seg { stroke-dasharray: var(--p) calc(100 - var(--p)); transition: stroke-dasharray 0.8s ease-out var(--d); }
+  .insights.motion .on .wipe { clip-path: inset(0 0 0 0); transition: clip-path 1.8s ease-in-out 0.2s; }
+
+  @keyframes insights-drop { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: none; } }
+  @keyframes insights-pop { from { opacity: 0; transform: scale(0); } to { opacity: 1; transform: scale(1); } }
+  @keyframes insights-grow { from { opacity: 1; transform: scaleY(0); } to { opacity: 1; transform: scaleY(1); } }
+  @keyframes insights-draw { to { stroke-dashoffset: 0; } }
+  @keyframes insights-show { to { opacity: 1; } }
+  @keyframes insights-wave { to { transform: translateX(200px); } }
+}

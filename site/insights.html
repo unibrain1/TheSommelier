@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Sommelier — Insights</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.ico" type="image/x-icon">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="insights.css">
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="header-brand">
+      <img src="logo.png" alt="The Sommelier" class="header-logo">
+      <div class="header-text">
+        <h1><em>The</em> Sommelier</h1>
+        <div class="header-tagline">Drink the right bottles at the right time.</div>
+        <div class="header-sub">One bottle a week</div>
+      </div>
+    </div>
+    <div class="header-side">
+      <div class="header-updated"><span id="updated"></span> <strong class="old-mark" id="updated-old" hidden>Old</strong></div>
+    </div>
+  </div>
+  <nav aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="plan.html">Plan</a>
+    <a href="picklist.html">Pick List</a>
+    <a href="insights.html" aria-current="page">Insights</a>
+  </nav>
+</header>
+
+<main class="insights" id="insights">
+  <div class="hero reveal">
+    <div class="intro">
+      <h2 class="title"><em>Cellar</em> <br>Insights</h2>
+      <p id="insights-date"></p>
+      <p class="page-message" id="message" role="status">Loading...</p>
+      <div class="stats" id="insights-stats"></div>
+    </div>
+    <div class="rack" id="insights-rack"></div>
+  </div>
+  <div class="charts" id="insights-charts"></div>
+  <div class="tip" id="insights-tip"></div>
+</main>
+
+<footer><a href="status.html">Status</a> · The Sommelier · Version <span id="app-version">unknown</span></footer>
+
+<script src="common.js"></script>
+<script src="insights.js"></script>
+</body>
+</html>

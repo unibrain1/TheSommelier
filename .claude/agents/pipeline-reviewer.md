@@ -19,6 +19,7 @@ For any script that produces JSON output, verify:
 - `compare.py` → `data/report.json` (inventory diff object)
 - `pairing.py` → `data/pairing_suggestions.json` (object with a `suggestions` array)
 - `page_data.py` → `site/cellar.json` with keys: `held`, `due`, `changes`
+- `insights_data.py BOTTLES_TSV INVENTORY_TSV` → `site/insights.json` with keys `schema`, `today`, `start`, `opening`, `stats`, `types`, `grape`, `history`, `regions`, `flow`, `drunk`, `windows`, `producers`. An export with no rows gives `{"schema": 1, "empty": true}`. The output holds no wine name, location, bin, price or store. Read the docstring of the script for the full keys.
 - `generate_notes.py` → augments `data/plan.json` in place (adds `note` field to wines)
 
 Check that changes don't break the expected JSON schema that the site scripts (`site/*.js`) and `page_data.py` read.

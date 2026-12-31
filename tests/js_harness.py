@@ -20,6 +20,24 @@ A scenario is the body of an async JS function. It gets `page` and returns a JSO
   page.warnings, page.errors       the console output
   page.fetched           the [url, cache mode] of each fetch
   page.scrolled          the ids of the elements that got scrollIntoView()
+
+run_page(browser=...) adds the browser members that only a page with motion or a
+tooltip needs. Without it, the scripts do not see them. The keys, all optional:
+  media     False removes matchMedia
+  observer  False removes IntersectionObserver
+  reduce    the answer of matchMedia('(prefers-reduced-motion: reduce)')
+  width     window.innerWidth, 1000 by default
+The clock of performance.now(), setTimeout() and requestAnimationFrame() moves only
+with page.advance(). With `browser`, the scenario also has:
+
+  page.observed()                 the className of each element that is observed now
+  page.intersect(on, index)       reports one observed element, or all without index
+  page.advance(ms, {frames, timers})  moves the clock, then runs frames and due timers
+  page.pending()                  { frames, timers }, the number of each that waits
+  page.move(selector, index, x, y)    a pointermove on an element
+  page.leave(selector)            a pointerleave on the first element that matches
+  page.style(selector)            the el.style values that a script wrote
+  page.queries                    the media queries that the page asked for
 """
 
 import json
@@ -103,9 +121,20 @@ class Element {
     const attrs = [...this.attributes].map(([n, v]) => ' ' + n + '="' + encodeAttr(v) + '"').join('');
     return '<' + this.tag + attrs + '>' + (VOID.has(this.tag) ? '' : this.innerHTML + '</' + this.tag + '>');
   }
+  get style() { return (this.styles = this.styles || {}); }
+  closest(selector) {
+    for (let up = this; up; up = up.parentNode) {
+      if (matches(up, selector)) return up;
+    }
+    return null;
+  }
   appendChild(child) { child.parentNode = this; this.childNodes.push(child); return child; }
   addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
   scrollIntoView() { scrolled.push(this.id); }
+  // The fake DOM has no layout. One fixed width shows that a page read it.
+  get scrollWidth() { return 1000; }
+  // As in a browser, an element that is not shown has no width.
+  get offsetWidth() { return this.style.display === 'block' ? 100 : 0; }
   querySelectorAll(selector) {
     const found = [];
     const walk = (el) => el.childNodes.forEach((child) => {
@@ -225,9 +254,9 @@ vm.runInContext(`{
   };
 }`, context);
 
-function fire(el, type) {
+function fire(el, type, extra) {
   for (let up = el; up; up = up.parentNode) {
-    (up.listeners[type] || []).forEach((fn) => fn({ type, target: el }));
+    (up.listeners[type] || []).forEach((fn) => fn({ type, target: el, ...extra }));
   }
 }
 function one(selector) {
@@ -239,6 +268,7 @@ const page = {
   warnings, errors, fetched, scrolled,
   texts: (selector) => root.querySelectorAll(selector).map((el) => el.textContent.replace(/\s+/g, ' ').trim()),
   count: (selector) => root.querySelectorAll(selector).length,
+  scrolls: (selector) => root.querySelectorAll(selector).map((el) => el.scrollLeft || 0),
   attrs: (selector) => root.querySelectorAll(selector).map((el) => Object.fromEntries(el.attributes)),
   html: (selector) => root.querySelectorAll(selector)[0].innerHTML,
   click: (selector) => fire(one(selector), 'click'),
@@ -249,7 +279,58 @@ const page = {
   },
 };
 
+function addBrowser(options) {
+  let clock = 0;
+  let frames = [];
+  let timers = [];
+  const observers = [];
+  const queries = [];
+  context.window = { innerWidth: options.width ?? 1000 };
+  context.performance = { now: () => clock };
+  context.requestAnimationFrame = (fn) => { frames.push(fn); };
+  context.setTimeout = (fn, ms) => { timers.push({ at: clock + ms, fn }); };
+  if (options.media !== false) {
+    context.matchMedia = (query) => {
+      queries.push(query);
+      return { matches: !!options.reduce && query === '(prefers-reduced-motion: reduce)' };
+    };
+  }
+  if (options.observer !== false) {
+    context.IntersectionObserver = class {
+      constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); }
+      observe(el) { this.targets.push(el); }
+      unobserve(el) { this.targets = this.targets.filter((t) => t !== el); }
+    };
+  }
+  Object.assign(page, {
+    queries,
+    observed: () => observers.flatMap((o) => o.targets.map((el) => el.className)),
+    intersect(on, index) {
+      for (const o of observers) {
+        const targets = index === undefined ? [...o.targets] : [o.targets[index]];
+        o.callback(targets.map((target) => ({ target, isIntersecting: on })));
+      }
+    },
+    advance(ms, run = {}) {
+      clock += ms;
+      if (run.frames !== false) frames.splice(0).forEach((fn) => fn(clock));
+      if (run.timers !== false) {
+        const due = timers.filter((t) => t.at <= clock);
+        timers = timers.filter((t) => t.at > clock);
+        due.forEach((t) => t.fn());
+      }
+    },
+    pending: () => ({ frames: frames.length, timers: timers.length }),
+    move(selector, index, x, y) {
+      fire(root.querySelectorAll(selector)[index], 'pointermove', { clientX: x, clientY: y });
+    },
+    leave: (selector) => fire(root.querySelectorAll(selector)[0], 'pointerleave'),
+    style: (selector) => ({ ...root.querySelectorAll(selector)[0].style }),
+  });
+}
+
 (async () => {
+  if (input.browser) addBrowser(input.browser);
   input.scripts.forEach((script) => vm.runInContext(script, context));
   await new Promise((resolve) => setTimeout(resolve, 10));
   const AsyncFunction = (async () => {}).constructor;
@@ -358,6 +439,7 @@ def run_page(
     now: datetime,
     hash: str = "",
     tz: str = "America/Los_Angeles",
+    browser: dict | None = None,
 ) -> Any:
     """Load a page at the local time `now` in `tz`, run a scenario, return its value.
 
@@ -371,6 +453,7 @@ def run_page(
         "scenario": scenario,
         "now": int(now.timestamp() * 1000),
         "hash": hash,
+        "browser": browser,
     }
     proc = subprocess.run(
         [node(), "-e", _JS],
