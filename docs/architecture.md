@@ -45,6 +45,8 @@ The sync builds the schedule again from scratch each time. CellarTracker is the 
 | Google Calendar `.ics` URL | Your menu | With the feature off, no pairings. With the feature on, a failed fetch stops the run. |
 | Claude | Tasting notes and food details | No new notes, and keyword matching for new meals. |
 
+CellarTracker answers a rejected login with a "not logged in" page, not with an HTTP error. The sync finds this page, and the fetch of that table fails.
+
 ## Scripts and published files
 
 The shell scripts:

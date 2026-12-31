@@ -36,6 +36,7 @@ Implemented in `scripts/generate_plan.py`:
 - `Table=Notes` — user's tasting notes (augments Claude-generated notes)
 - `Table=FoodTags` — user's food pairing tags (augments pairing suggestions)
 - `Table=Consumed` — consumption history (non-fatal; continues without if fetch fails)
+- CellarTracker answers a rejected login with HTTP 200, so `curl -f` does not catch it. `ct_fetch` treats a reply that holds `not logged into CellarTracker` and has no tab in its first line as a failed fetch, and removes the file. This applies to all four tables. `Inventory` stops the run. `Notes`, `FoodTags` and `Consumed` warn and continue
 - `rssnote.asp` RSS feed — community tasting notes for wines in your cellar (up to 200 items per fetch, cumulative cache at `$DATA_DIR/community_notes.json`). Needs `CT_COMMUNITY_NOTES_RSS` (the URL holds the `CK` token). Non-fatal; continues without if unavailable.
 
 ## Google Calendar Integration

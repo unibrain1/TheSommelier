@@ -118,7 +118,17 @@ ct_fetch() {
   # the host, not the query, so no secret goes into the log.
   printf 'url = "https://www.cellartracker.com/xlquery.asp"\nget\ndata = "Format=tab"\ndata = "Table=%s"\n%sdata-urlencode = %s\ndata-urlencode = %s\n' \
     "$1" "${extra}" "$(curl_quote "User=${USERNAME}")" "$(curl_quote "Password=${PASSWORD}")" \
-    | curl -sSf "${CURL_TIMEOUTS[@]}" -K - -o "$2"
+    | curl -sSf "${CURL_TIMEOUTS[@]}" -K - -o "$2" || return
+  # CellarTracker rejects a login with HTTP 200, so -f does not catch it. A
+  # real export starts with a tab-separated header, and a note in it can quote
+  # this text. LC_ALL=C because the exports are latin-1.
+  if LC_ALL=C grep -q 'not logged into CellarTracker' "$2" && ! head -n 1 "$2" | LC_ALL=C grep -q $'\t'; then
+    # The message goes first, so a failed rm cannot hide the cause.
+    log_err "ERROR: CellarTracker rejected the login — check USERNAME and PASSWORD"
+    # A later step must not read the page as data.
+    rm -f "$2"
+    return 1
+  fi
 }
 
 STEP="fetch"
