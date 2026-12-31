@@ -148,7 +148,6 @@ function scaleMax(values) {
   return Math.max(1, ...values);
 }
 
-// The sum of the series at each point.
 function totals(series, length) {
   return Array.from({ length: length }, function(_, i) {
     return series.reduce(function(sum, item) { return sum + item.values[i]; }, 0);
@@ -474,7 +473,8 @@ function seasonsHtml(drunk) {
     tableHtml(['Year'].concat(months), drunk.years.map(function(year, r) { return [year].concat(drunk.months[r]); }));
 }
 
-// The number of bottles that one dot shows. It is 1, but not in a very large cellar.
+// The number of bottles that one dot shows. It is 1 unless one column holds more
+// than MAX_DOTS bottles.
 function bottlesPerDot(windows) {
   return Math.ceil(scaleMax(totals(windows.types, windows.labels.length)) / MAX_DOTS);
 }
@@ -547,7 +547,8 @@ function chartsHtml(data) {
   const bottles = data.stats.bottles;
   const color = regionColors(data.regions);
   const start = monthName(data.start) + ' ' + yearOf(data.start);
-  // The bottles held at the start are opening stock. They do not count as bought.
+  // With opening stock, the counts begin after the start date. Without it, the
+  // first purchases count too.
   const counted = data.opening > 0 ? 'after the start of ' : 'from ';
   const partYear = data.start.endsWith('-01-01') ? '' : ' ' + yearOf(data.start) + ' is a part year.';
   const lifeTitle = held.length > 1
@@ -659,7 +660,7 @@ fetchJson('insights.json').then(function(file) {
   setUpTooltip();
   setUpMotion();
 }).catch(function(e) {
-  // The sync removes the file when it cannot make it.
+  // The publish step of the sync removes the file when it cannot make it.
   if (e.status === 404) {
     showMessage(INSIGHTS_NO_DATA);
     return;

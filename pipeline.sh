@@ -337,8 +337,8 @@ else
   rm -f "${CELLAR_TMP}" "${SITE_DIR}/cellar.json"
   warn "Cellar page data failed — removed cellar.json"
 fi
-# The fetch step removes bottles.tsv and warns when the fetch fails, so there is
-# no second warning here.
+# A failed fetch removes bottles.tsv and warns there, so this step adds no
+# warning for a missing file.
 if [[ -f "${DATA_DIR}/bottles.tsv" ]]; then
   INSIGHTS_TMP=$(mktemp "${SITE_DIR}/.insights.json.XXXXXX")
   if python3 scripts/insights_data.py "${DATA_DIR}/bottles.tsv" "${DATA_DIR}/inventory.tsv" > "${INSIGHTS_TMP}"; then

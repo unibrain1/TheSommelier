@@ -55,7 +55,7 @@ FAKE_PASSWORD = "fake-password-canary"
 BOTTLE_COPIES = 14
 BOTTLES = 6 * BOTTLE_COPIES
 ICS_URL = "https://calendar.example.test/private/menu.ics"
-# Fixed past dates, so the insights values do not change with the day of the run.
+# Fixed past dates, so the asserted values do not change with the day of the run.
 INSIGHTS_BOTTLES = [
     bottle_row("1/10/2024"),
     bottle_row("5/5/2024"),

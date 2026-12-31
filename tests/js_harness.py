@@ -133,6 +133,8 @@ class Element {
   scrollIntoView() { scrolled.push(this.id); }
   // The fake DOM has no layout. One fixed width shows that a page read it.
   get scrollWidth() { return 1000; }
+  // As in a browser, an element that is not shown has no width.
+  get offsetWidth() { return this.style.display === 'block' ? 100 : 0; }
   querySelectorAll(selector) {
     const found = [];
     const walk = (el) => el.childNodes.forEach((child) => {

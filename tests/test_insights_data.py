@@ -83,7 +83,9 @@ def cellar_bottles() -> list[dict]:
         bottle_row("3/10/2025", region="Gamma", state="-1"),
         # a purchase date after today
         bottle_row("3/11/2025"),
+        # bought and drunk after the start
         bottle_row("11/20/2024", "12/1/2024", short_type="Drank", state="0"),
+        # bought after the start, still held
         bottle_row("12/15/2024"),
     ]
 
@@ -464,6 +466,17 @@ def test_build_date_that_is_not_m_d_yyyy_raises_and_names_the_column(column, day
     assert str(caught.value) == f"a date in {column} that is not in the form M/D/YYYY"
 
 
+@pytest.mark.parametrize("column", ["PurchaseDate", "ConsumptionDate"])
+@pytest.mark.parametrize("day", ["1/1/0202", "12/31/1899"])
+def test_build_date_before_1900_raises_and_names_the_column(column, day):
+    bottle = {**bottle_row("1/1/2024"), column: day}
+
+    with pytest.raises(insights_data.InvalidDateError) as caught:
+        build(bottles=[bottle_row("12/1/2024"), bottle])
+
+    assert str(caught.value) == f"a date in {column} that is before 1900"
+
+
 @pytest.mark.parametrize("day", ["", "   "])
 def test_build_blank_purchase_date_counts_as_no_date(day):
     data = build(bottles=[bottle_row(day), bottle_row("12/1/2024")])
@@ -747,6 +760,43 @@ def test_script_removed_bottles_with_no_date_give_a_warning_and_the_json(tmp_pat
     assert strict_json(result.stdout)["history"]["bottles"][-1] == 4
 
 
+def test_script_bottles_with_no_purchase_date_give_a_warning_and_the_json(tmp_path):
+    extra = [bottle_row(""), bottle_row("   ")]
+    bottles, inventory = write_exports(tmp_path, [*cellar_bottles(), *extra])
+    renamed = bottles.rename(tmp_path / "other-name.tsv")
+
+    result = run_script(renamed, inventory)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        "WARNING: other-name.tsv has bottles with no PurchaseDate. The Cellar"
+        " Insights history of bottles held and bought does not count them."
+        " Number of bottles: 2\n"
+    )
+    assert strict_json(result.stdout)["schema"] == 1
+
+
+def test_script_removed_bottle_with_no_dates_gives_one_warning(tmp_path):
+    extra = [bottle_row("", state="0")]
+    result = run_script(*write_exports(tmp_path, [*cellar_bottles(), *extra]))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == (
+        "WARNING: bottles.tsv has bottles with no PurchaseDate. The Cellar"
+        " Insights history of bottles held and bought does not count them."
+        " Number of bottles: 1\n"
+    )
+
+
+def test_script_empty_output_gives_no_history_warning(tmp_path):
+    rows = [bottle_row("1/1/2024", state="0"), bottle_row("")]
+    result = run_script(*write_exports(tmp_path, rows, []))
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == EMPTY_TEXT
+    assert result.stderr == ""
+
+
 def test_script_dated_removals_give_no_warning(tmp_path):
     result = run_script(*write_exports(tmp_path))
 
@@ -789,7 +839,8 @@ def test_script_stray_quote_does_not_merge_cells_or_rows(tmp_path, export, colum
     data = strict_json(result.stdout)
     assert data["stats"]["bottles"] == 10
     held = data["history"]["bottles"]
-    # The script reads the true today, so the purchase of 3/11/2025 is in the last.
+    # The script reads the true today, so the purchase of 3/11/2025 is in the
+    # last history value.
     assert (held[:5], held[-1]) == ([5, 6, 6, 6, 5], 7)
 
 

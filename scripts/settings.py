@@ -17,7 +17,7 @@ $DATA_DIR/site, and CONFIG_DIR (the folder of the plan files) defaults to
 /config.
 HEALTH_MAX_AGE_MINUTES defaults to 600. A value that is not a positive integer
 gives the default, and check logs a warning.
-CELLAR_HISTORY_START (YYYY-MM-DD, not in the future) is optional. With an
+CELLAR_HISTORY_START (YYYY-MM-DD, from 1900, not in the future) is optional. With an
 invalid value, check logs a warning and the Cellar Insights data is not built.
 get removes each blank entry (between ";") of SYNC_SCHEDULE or
 DIGEST_SEND_SCHEDULE. A value with no entry left gives the default and a
@@ -99,6 +99,8 @@ REMOVED_FLAGS: dict[str, str] = {
     "COMMUNITY_NOTES_ENABLED": "community_notes",
 }
 
+# An older year in a date is a typing error.
+FIRST_YEAR = 1900
 DEFAULT_DATA_DIR = "/data"
 DEFAULT_CONFIG_DIR = "/config"
 DEFAULT_SMTP_HOST = "smtp.gmail.com"
@@ -492,7 +494,7 @@ def history_start(today: date | None = None) -> date | None:
     """Return the first date of the cellar history, or None when it is not set.
 
     today defaults to the current date. Raises SettingError when the value is
-    not a date in the form YYYY-MM-DD, or when it is after today.
+    not a date in the form YYYY-MM-DD, or when it is before 1900 or after today.
     """
     raw = _env("CELLAR_HISTORY_START")
     if not raw:
@@ -502,10 +504,14 @@ def history_start(today: date | None = None) -> date | None:
     except ValueError:
         start = None
     # fromisoformat also accepts other ISO forms, such as 20220404.
-    if start is None or start.isoformat() != raw or start > (today or date.today()):
+    if (
+        start is None
+        or start.isoformat() != raw
+        or not date(FIRST_YEAR, 1, 1) <= start <= (today or date.today())
+    ):
         raise SettingError(
             "ERROR: CELLAR_HISTORY_START is not valid. "
-            "Use a date in the form YYYY-MM-DD that is not in the future."
+            "Use a date in the form YYYY-MM-DD, from 1900, that is not in the future."
         )
     return start
 
@@ -594,7 +600,7 @@ def check_lines() -> tuple[list[str], list[str], list[str]]:
     except SettingError:
         warnings.append(
             "WARNING: CELLAR_HISTORY_START is not a date in the form YYYY-MM-DD, "
-            "or it is in the future. The Cellar Insights page has no data."
+            "or it is before 1900 or in the future. The Cellar Insights page has no data."
         )
         if _unresolved(_env("CELLAR_HISTORY_START")):
             warnings.append(OP_WARNING)

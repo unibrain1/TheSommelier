@@ -4,12 +4,18 @@
 Usage:  insights_data.py BOTTLES_TSV INVENTORY_TSV
 Input:  the CellarTracker exports Table=Bottles (one row for each bottle, past
         and present) and Table=Inventory (one row for each bottle held).
-Output: the JSON to stdout. A missing file, a missing column, an invalid
-        CELLAR_HISTORY_START, or a purchase or consumption date that is not
-        M/D/YYYY gives no output and a non-zero exit. A blank date is valid.
-        So does a row with more or fewer cells than the header.
-        A removed bottle with no consumption date counts as held, and stderr
-        gets a warning with the number of these bottles.
+Output: the JSON to stdout. These give no output and a non-zero exit:
+          - a missing file or a missing column
+          - an invalid CELLAR_HISTORY_START
+          - a row with more or fewer cells than the header (a blank line is
+            skipped)
+          - a date that is not M/D/YYYY, or is before 1900, when both exports
+            have rows
+        A blank date is valid. A removed bottle with no consumption date counts
+        as held from its purchase date. A bottle with no purchase date is not
+        in the history of bottles held or bought. When both exports have
+        rows, stderr gets a warning for each of these two cases, with the
+        number of bottles. A bottle in both cases is in the second one only.
 
 The file is public. It holds counts, the names of grapes, regions and
 producers, and the total estimated value. It holds no wine name, location,
@@ -29,7 +35,8 @@ is an ISO text (YYYY-MM-DD). A blank grape, region or producer is "Unknown".
     pending    bottles bought but not delivered
     value      total estimated value, a whole number
     valued     bottles that have a value
-    drunk_12m  bottles drunk in the last 365 days, and after the start
+    drunk_12m  bottles drunk in the last 365 days, inside the history (after
+               CELLAR_HISTORY_START when it is set)
     due_soon   bottles with a window that ends in one of the next two years
   types        [{name, bottles}], bottles held now. The names are Red, White,
                Rosé, Sparkling and Other, in this order, with no zero
@@ -150,7 +157,7 @@ class MalformedRowError(ValueError):
 
 
 class InvalidDateError(ValueError):
-    """A date in the bottles export is not blank and not M/D/YYYY."""
+    """A date in the bottles export is not blank and not a usable M/D/YYYY date."""
 
 
 def read_export(path: str | Path, columns: tuple[str, ...]) -> list[Row]:
@@ -195,12 +202,17 @@ def _day(row: Row, column: str) -> date | None:
     if not text:
         return None
     try:
-        return datetime.strptime(text, "%m/%d/%Y").date()
+        day = datetime.strptime(text, "%m/%d/%Y").date()
     except ValueError:
         # "from None": the original message holds the value from the export.
         raise InvalidDateError(
             f"a date in {column} that is not in the form M/D/YYYY"
         ) from None
+    if day.year < settings.FIRST_YEAR:
+        raise InvalidDateError(
+            f"a date in {column} that is before {settings.FIRST_YEAR}"
+        )
+    return day
 
 
 def _value(row: Row) -> float | None:
@@ -277,7 +289,8 @@ def build(
     only after that date. With no start date, the history starts at the first
     purchase, which counts as bought.
 
-    Raises InvalidDateError when a date in bottles is not blank and not M/D/YYYY.
+    Raises InvalidDateError when both lists have rows and a date in bottles is
+    not blank, and is not M/D/YYYY or is before 1900.
     """
     if not bottles or not inventory:
         return {"schema": SCHEMA, "empty": True}
@@ -412,14 +425,27 @@ def main() -> None:
     except InvalidDateError as e:
         sys.exit(f"ERROR: {bottles_name} has {e}.")
 
+    # The empty marker has no history, so no warning about the history is true.
+    rows = [] if data.get("empty") else bottles
+    # A bottle with no purchase date is not held, so only the second warning has it.
     undated = sum(
-        _text(b, "BottleState") == REMOVED_STATE and not _text(b, "ConsumptionDate")
-        for b in bottles
+        _text(b, "BottleState") == REMOVED_STATE
+        and not _text(b, "ConsumptionDate")
+        and bool(_text(b, "PurchaseDate"))
+        for b in rows
     )
     if undated:
         print(
             f"WARNING: {bottles_name} has removed bottles with no ConsumptionDate."
             f" Cellar Insights counts them as held. Number of bottles: {undated}",
+            file=sys.stderr,
+        )
+    unbought = sum(not _text(b, "PurchaseDate") for b in rows)
+    if unbought:
+        print(
+            f"WARNING: {bottles_name} has bottles with no PurchaseDate. The Cellar"
+            " Insights history of bottles held and bought does not count them."
+            f" Number of bottles: {unbought}",
             file=sys.stderr,
         )
     # The whole text is built before the print, so an error leaves no output.

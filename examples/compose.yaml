@@ -120,8 +120,8 @@ x-sommelier: &sommelier
     # HEALTH_MAX_AGE_MINUTES: "600"
 
     # --- Cellar Insights ---
-    # The first day of the cellar history, as YYYY-MM-DD. It is not in the
-    # future. Optional. Bottles held that day count as opening stock. With no
+    # The first day of the cellar history, as YYYY-MM-DD. Use a date from 1900, not in
+    # the future. Optional. Bottles held that day count as opening stock. With no
     # value, the history starts at the first purchase.
     # CELLAR_HISTORY_START: "YYYY-MM-DD"
   volumes:

@@ -1453,7 +1453,7 @@ def test_get_schedule_rejects_a_lone_line_break(name):
 
 HISTORY_WARNING = (
     "WARNING: CELLAR_HISTORY_START is not a date in the form YYYY-MM-DD, "
-    "or it is in the future. The Cellar Insights page has no data."
+    "or it is before 1900 or in the future. The Cellar Insights page has no data."
 )
 
 
@@ -1466,7 +1466,7 @@ def test_history_start_not_set_gives_none(clean_env, value):
 
 
 @pytest.mark.parametrize(
-    "value", ["2022-04-04", "2025-03-09", "2025-03-10", " 2025-03-10 "]
+    "value", ["1900-01-01", "2022-04-04", "2025-03-09", "2025-03-10", " 2025-03-10 "]
 )
 def test_history_start_not_after_today_is_returned(clean_env, value):
     clean_env.setenv("CELLAR_HISTORY_START", value)
@@ -1480,6 +1480,8 @@ def test_history_start_not_after_today_is_returned(clean_env, value):
     "value",
     [
         "2025-03-11",
+        "1899-12-31",
+        "0202-04-04",
         "abc",
         "2022-4-4",
         "20220404",
@@ -1499,7 +1501,7 @@ def test_history_start_invalid_or_future_raises_without_value(clean_env, value):
 
     assert str(error.value) == (
         "ERROR: CELLAR_HISTORY_START is not valid. "
-        "Use a date in the form YYYY-MM-DD that is not in the future."
+        "Use a date in the form YYYY-MM-DD, from 1900, that is not in the future."
     )
 
 

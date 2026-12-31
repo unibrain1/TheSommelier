@@ -1,8 +1,8 @@
 """Checks of the Cellar Insights page, site/insights.{html,js,css}.
 
 The page runs in the node harness. The data comes from insights_data.build() with an
-invented cellar, so the page and its writer use one contract. All years of the cellar
-are in the 2040s, so a year in the page text that comes from fixed text shows.
+invented cellar, so the page and its writer use one contract. All years in the cellar
+data are 2040 or later, so a year in the page text that comes from fixed text shows.
 The expected values are literals, worked from the rows below.
 """
 
@@ -199,6 +199,7 @@ WRONG_VALUES = [
     ("windows.labels", []),
     ("windows.labels.0", 2042),
     ("windows.bottles", [1]),
+    ("windows.types.0.values", [1]),
     ("windows.types.0.name", None),
     ("producers", [{"name": "P", "bottles": 1}] * 5001),
 ]
@@ -595,6 +596,239 @@ def test_a_very_large_cellar_draws_fewer_shapes_and_says_so():
     assert got == [1002, ["One shape is 3 bottles."]]
 
 
+# ---- Sizes and positions ----
+
+
+def _svg(html: str, label: str) -> tuple[int, int, str]:
+    """Return the width, the height and the content of the SVG of a chart."""
+    found = re.search(
+        rf'aria-label="{label}"><svg viewbox="0 0 (\d+) (\d+)"[^>]*>(.*?)</svg>', html
+    )
+    assert found, f"no chart: {label}"
+    return int(found[1]), int(found[2]), found[3]
+
+
+def _marks(body: str, tag: str) -> list[dict[str, str]]:
+    """Return the attributes of each `tag` element of an SVG."""
+    return [
+        dict(re.findall(r'([\w-]+)="([^"]*)"', attrs))
+        for attrs in re.findall(rf"<{tag} ([^>]*)>", body)
+    ]
+
+
+def _legend_counts(html: str, label: str) -> list[tuple[str, str]]:
+    """Return the (name, count) pairs of the legend of a chart."""
+    found = re.search(
+        r'<div class="legend">((?:(?!</div>).)*)</div>'
+        rf'<div class="chart"[^>]*aria-label="{label}">',
+        html,
+    )
+    assert found, f"no legend and chart: {label}"
+    return re.findall(r"</i>([^<]+) <b>([^<]*)</b>", found[1])
+
+
+def _charts_html(data) -> str:
+    return _run("return page.html('#insights-charts');", data=data)
+
+
+def _uneven_history() -> dict:
+    """Return DATA with three dates that are 31 days and then 69 days apart."""
+    series = [
+        {"name": "Red", "values": [1, 5, 2]},
+        {"name": "White", "values": [1, 3, 4]},
+    ]
+    return _changed(
+        "history",
+        {
+            "dates": ["2041-11-30", "2041-12-31", "2042-03-10"],
+            "bottles": [2, 8, 6],
+            "types": series,
+            "regions": series,
+        },
+    )
+
+
+def test_the_life_chart_places_each_date_by_time_and_count():
+    _, _, body = _svg(
+        _charts_html(_uneven_history()), "Bottles held each month since November 2041"
+    )
+    points = _marks(body, "circle")
+    floor = float(re.match(r"M[\d.]+ ([\d.]+)L", _marks(body, "path")[0]["d"])[1])
+
+    assert [p["data-tip"] for p in points] == [
+        "30 Nov 2041: 2 bottles",
+        "31 Dec 2041: 8 bottles",
+        "10 Mar 2042: 6 bottles",
+    ]
+    x = [float(p["cx"]) for p in points]
+    assert x[0] < x[1] < x[2]
+    assert (x[1] - x[0]) / (x[2] - x[0]) == pytest.approx(31 / 100, abs=0.001)
+    # The height above the floor is the same for each bottle.
+    per_bottle = [(floor - float(p["cy"])) / held for p, held in zip(points, [2, 8, 6])]
+    assert per_bottle[0] > 0
+    assert per_bottle == pytest.approx([per_bottle[0]] * 3, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    "label", ["Bottles by type held each month", "Bottles by region held each month"]
+)
+def test_each_stacked_area_starts_on_the_top_edge_of_the_area_below(label):
+    _, _, body = _svg(_charts_html(_uneven_history()), label)
+    paths = [p["d"].strip("MZ").split("L") for p in _marks(body, "path")]
+    (first_top, first_base), (second_top, second_base) = [
+        (points[:3], points[3:][::-1]) for points in paths
+    ]
+
+    assert second_base == first_top
+    assert len({point.split()[1] for point in first_base}) == 1
+    x, y = zip(*(map(float, point.split()) for point in second_top))
+    assert (x[1] - x[0]) / (x[2] - x[0]) == pytest.approx(31 / 100, abs=0.001)
+    # The top of the stack is 2, 8 and 6 bottles above the floor.
+    floor = float(first_base[0].split()[1])
+    per_bottle = [(floor - top) / held for top, held in zip(y, [2, 8, 6])]
+    assert per_bottle == pytest.approx([per_bottle[0]] * 3, abs=0.05)
+
+
+@pytest.mark.parametrize(
+    "label", ["Bottles by type held each month", "Bottles by region held each month"]
+)
+def test_a_stacked_chart_shows_each_date_in_its_tip_and_the_latest_in_its_legend(
+    label,
+):
+    html = _charts_html(_uneven_history())
+    _, _, body = _svg(html, label)
+
+    assert [r["data-tip"] for r in _marks(body, "rect")] == [
+        "Nov 2041: Red 1, White 1",
+        "Dec 2041: Red 5, White 3",
+        "Mar 2042: Red 2, White 4",
+    ]
+    assert _legend_counts(html, label) == [("Red", "2"), ("White", "4")]
+
+
+def test_the_bought_and_removed_bars_have_the_height_of_their_counts():
+    data = _changed("flow.bought", [1, 2, 0])
+    data["flow"]["removed"] = [0, 5, 3]
+
+    _, height, body = _svg(_charts_html(data), "Bottles bought and removed by year")
+    bars = {r["data-tip"]: r for r in _marks(body, "rect")}
+
+    counts = {
+        "2040: 1 bought": 1,
+        "2041: 2 bought": 2,
+        "2041: 5 removed": 5,
+        "2042: 3 removed": 3,
+    }
+    assert set(bars) == set(counts)
+    y = {tip: float(bar["y"]) for tip, bar in bars.items()}
+    tall = {tip: float(bar["height"]) for tip, bar in bars.items()}
+    per_bottle = [tall[tip] / count for tip, count in counts.items()]
+    assert per_bottle[0] > 0
+    assert per_bottle == pytest.approx([per_bottle[0]] * 4, abs=0.1)
+    for tip in counts:
+        assert 0 <= y[tip] < y[tip] + tall[tip] <= height, tip
+    # Bought bars stand on one line, and removed bars hang from a line below it.
+    bought = [y[tip] + tall[tip] for tip in counts if tip.endswith("bought")]
+    removed = [y[tip] for tip in counts if tip.endswith("removed")]
+    assert bought == pytest.approx([bought[0]] * 2, abs=0.1)
+    assert removed == [removed[0]] * 2
+    assert bought[0] < removed[0]
+
+
+def test_the_drunk_bars_stack_with_the_height_of_their_counts():
+    data = _changed(
+        "drunk.types",
+        [{"name": "Red", "values": [3, 4, 1]}, {"name": "White", "values": [0, 2, 0]}],
+    )
+
+    _, height, body = _svg(_charts_html(data), "Bottles drunk by type and year")
+    bars = {r["data-tip"]: r for r in _marks(body, "rect")}
+
+    counts = {"2040 Red: 3": 3, "2041 Red: 4": 4, "2041 White: 2": 2, "2042 Red: 1": 1}
+    assert set(bars) == set(counts)
+    y = {tip: float(bar["y"]) for tip, bar in bars.items()}
+    # A bar is 2 units short, which leaves the gap between two types.
+    full = {tip: float(bar["height"]) + 2 for tip, bar in bars.items()}
+    per_bottle = [full[tip] / count for tip, count in counts.items()]
+    assert per_bottle == pytest.approx([per_bottle[0]] * 4, abs=0.1)
+    for tip in counts:
+        assert 0 <= y[tip] < y[tip] + full[tip] - 2 <= height, tip
+    assert y["2041 White: 2"] + full["2041 White: 2"] == pytest.approx(
+        y["2041 Red: 4"], abs=0.1
+    )
+    floors = [y[tip] + full[tip] for tip in counts if "Red" in tip]
+    assert floors == pytest.approx([floors[0]] * 3, abs=0.1)
+    assert re.findall(r'<text class="val"[^>]*>([^<]*)</text>', body) == ["3", "6", "1"]
+
+
+def test_each_season_circle_is_under_its_month_with_the_area_of_its_count():
+    months = [[0] * 12 for _ in range(3)]
+    months[1][0], months[1][3], months[1][11] = 1, 4, 9
+    data = _changed("drunk.months", months)
+
+    _, _, body = _svg(_charts_html(data), "Bottles drunk by month")
+    month_x = {
+        text: x
+        for x, text in re.findall(
+            r'<text class="ax" x="([\d.]+)"[^>]*>([A-Z][a-z]{2})</text>', body
+        )
+    }
+    circles = _marks(body, "circle")
+
+    assert list(month_x) == [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]  # fmt: skip
+    across = [float(x) for x in month_x.values()]
+    assert across == sorted(set(across))
+    assert [(c["data-tip"], float(c["cx"]), c["r"]) for c in circles] == [
+        ("Jan 2041: 1", float(month_x["Jan"]), "7.3"),
+        ("Apr 2041: 4", float(month_x["Apr"]), "14.7"),
+        ("Dec 2041: 9", float(month_x["Dec"]), "22.0"),
+    ]
+
+
+def test_each_producer_bar_has_the_width_of_its_count():
+    styles = _run("return page.attrs('.prow i').map((a) => a.style);")
+
+    assert [s.split(";")[0] for s in styles] == [
+        "--w:100.0%",
+        "--w:66.7%",
+        "--w:66.7%",
+    ]
+
+
+def test_each_donut_segment_has_the_share_and_the_start_of_its_region():
+    data = _changed(
+        "regions",
+        [
+            {"name": "Bordeaux", "bottles": 6},
+            {"name": "Burgundy", "bottles": 3},
+            {"name": "Rioja", "bottles": 1},
+        ],
+    )
+
+    segments = _run("return page.attrs('circle.seg');", data=data)
+
+    # The circle is 100 units long. A segment is 0.6 short, which leaves a gap.
+    # The offset 25 is the top, and each segment starts where the last one ends.
+    assert [(s["style"].split(";")[0], s["stroke-dashoffset"]) for s in segments] == [
+        ("--p:59.40", "25.00"),
+        ("--p:29.40", "-35.00"),
+        ("--p:9.40", "-65.00"),
+    ]
+
+
+@pytest.mark.parametrize(("share", "level"), [(0, 140), (50, 75), (100, 10)])
+def test_the_glass_fills_to_the_share_of_the_grape(share, level):
+    # The bowl of the glass is from y 10 at the rim to y 140 at the bottom.
+    data = _changed("grape.share", share)
+
+    waves = _run("return page.attrs('path.wave');", data=data)
+
+    assert [float(w["d"].split()[1]) for w in waves] == [level]
+
+
 # ---- Fixed text ----
 
 
@@ -816,7 +1050,8 @@ def test_the_tooltip_shows_the_text_of_the_mark_under_the_pointer():
     assert left == "none"
 
 
-@pytest.mark.parametrize(("width", "left"), [(400, "392px"), (5, "0px")])
+# The shown tooltip of the harness is 100 wide, and the page keeps 8 more free.
+@pytest.mark.parametrize(("width", "left"), [(400, "292px"), (5, "0px")])
 def test_the_tooltip_stays_in_the_window(width, left):
     scenario = (
         "page.move('#insights-rack path', 0, 390, 0);"
@@ -1029,8 +1264,8 @@ def test_the_csp_allows_each_url_of_the_page():
     assert ("style-src", "insights.css") in urls
     csp = _csp()
     assert [(d, u) for d, u in urls if not _allowed(csp, d, u)] == []
-    # The Google Fonts stylesheet loads its font files from this host.
     assert any("fonts.googleapis.com" in url for _, url in urls)
+    # The Google Fonts stylesheet loads its font files from this host.
     assert _allowed(csp, "font-src", "https://fonts.gstatic.com/s/font.woff2")
     # The page writes style attributes.
     assert "'unsafe-inline'" in csp["style-src"]
