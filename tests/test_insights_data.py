@@ -545,7 +545,7 @@ def strict_json(text: str) -> dict:
 
 
 @pytest.mark.parametrize("kind", ["zero-bytes", "header-only"])
-@pytest.mark.parametrize("which", ["bottles", "inventory", "both"])
+@pytest.mark.parametrize("which", ["inventory", "both"])
 def test_script_empty_export_gives_only_the_empty_marker(tmp_path, kind, which):
     bottles, inventory = write_exports(tmp_path)
     for path, name in ((bottles, "bottles"), (inventory, "inventory")):
@@ -557,6 +557,21 @@ def test_script_empty_export_gives_only_the_empty_marker(tmp_path, kind, which):
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == EMPTY_TEXT
+
+
+@pytest.mark.parametrize("kind", ["zero-bytes", "header-only"])
+def test_script_no_bottle_rows_with_inventory_rows_fails(tmp_path, kind):
+    bottles, inventory = write_exports(tmp_path)
+    header = bottles.read_text(encoding="latin-1").split("\n")[0]
+    bottles.write_text("" if kind == "zero-bytes" else header + "\n", "latin-1")
+
+    result = run_script(bottles, inventory)
+
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert result.stderr == (
+        "ERROR: bottles.tsv has no rows, but the inventory has rows.\n"
+    )
 
 
 @pytest.mark.parametrize(

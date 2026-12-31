@@ -2652,13 +2652,13 @@ def test_insights_second_run_updates_the_data(harness):
     assert _insights(harness)["drunk"]["total"] == 2
 
 
-def test_insights_header_only_bottles_export_gives_empty_data(harness):
+def test_insights_header_only_bottles_export_warns_and_publishes_no_data(harness):
     build_header_only_tsv(harness.fixtures / "bottles.tsv", BOTTLES_HEADER)
 
     result = harness.run("fetch_docker.sh")
 
-    assert result.returncode == 0, _output(result)
-    assert _insights(harness) == {"schema": 1, "empty": True}
+    _assert_no_insights_but_plan_published(harness, result)
+    assert INSIGHTS_BUILD_WARNING in _output(result)
 
 
 def test_insights_history_start_setting_sets_the_opening_stock(harness):

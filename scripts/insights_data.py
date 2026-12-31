@@ -6,6 +6,7 @@ Input:  the CellarTracker exports Table=Bottles (one row for each bottle, past
         and present) and Table=Inventory (one row for each bottle held).
 Output: the JSON to stdout. These give no output and a non-zero exit:
           - a missing file or a missing column
+          - a Bottles export with no rows, when the Inventory export has rows
           - an invalid CELLAR_HISTORY_START
           - a row with more or fewer cells than the header (a blank line is
             skipped)
@@ -21,7 +22,7 @@ The file is public. It holds counts, the names of grapes, regions and
 producers, and the total estimated value. It holds no wine name, location,
 bin, price or store.
 
-When an export has no rows, the output is exactly {"schema": 1, "empty": true}.
+When the Inventory export has no rows, the output is exactly {"schema": 1, "empty": true}.
 Otherwise it has these keys. Each count is an integer of 0 or more. Each date
 is an ISO text (YYYY-MM-DD). A blank grape, region or producer is "Unknown".
 
@@ -420,6 +421,11 @@ def main() -> None:
         sys.exit(f"ERROR: {e}")
 
     bottles_name = Path(args.bottles_tsv).name
+    # A cellar with bottles has rows in both exports, so this is a bad download.
+    # The failure makes pipeline.sh warn. The empty marker would not.
+    if inventory and not bottles:
+        sys.exit(f"ERROR: {bottles_name} has no rows, but the inventory has rows.")
+
     try:
         data = build(bottles, inventory, start, today)
     except InvalidDateError as e:

@@ -85,7 +85,7 @@ The sections below the counts are:
 
 The history starts on the date in `CELLAR_HISTORY_START`. The bottles held that day count as opening stock, not as purchases. With no setting, the history starts at the first purchase. See [Configuration](configuration.md#environment-variables).
 
-With no data, the page says so. The export is empty, or the sync did not make `insights.json`. See [Cellar Insights](operations.md#cellar-insights).
+With no data, the page says so. The cellar has no bottle, or the sync did not make `insights.json`. See [Cellar Insights](operations.md#cellar-insights).
 
 ### When the menu feature is off
 

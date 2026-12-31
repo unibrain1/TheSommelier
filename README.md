@@ -63,7 +63,7 @@ You need Docker with Compose, a [CellarTracker](https://www.cellartracker.com) a
 
 5. Open `http://localhost:8080`. The first run takes longer when the Claude notes are on, because Claude writes a note for each bottle. Until the first run ends, the site shows no plan.
 
-The site has no login. It serves your menu and `report.json`, which holds your cellar value. It also serves `cellar.json`, which holds bottle counts and wine names. Port 8080 binds all host interfaces. To limit the site to the host, use `127.0.0.1:8080:8080` in `ports`.
+The site has no login. It serves your menu and `report.json`, which holds your cellar value. It also serves `cellar.json`, which holds bottle counts and wine names. It serves `insights.json`, which holds the total estimated value and the names of grapes, regions and producers. Port 8080 binds all host interfaces. To limit the site to the host, use `127.0.0.1:8080:8080` in `ports`.
 
 To run a sync now, without waiting for the schedule:
 
