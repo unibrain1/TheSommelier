@@ -1,116 +1,218 @@
-"""Static checks that site/index.html escapes data before an HTML write.
+"""Check that JSON data cannot add markup to a site page.
 
-The site has no JS test runner. These checks read the page source. They find
-a field of a data variable that joins an HTML string without escapeHtml().
-The scan knows only the variable names in DATA_VARS. A field read through
-another name, or copied to a local variable first, is not found.
-site/picklist.html gets a smaller check: it must have no HTML write at all.
+The test puts a canary in one JSON field at a time, loads the page in the node harness,
+and looks for an element or an attribute that the canary made. It also checks which
+fields the page shows, so a page that shows nothing cannot pass.
+tests/test_site_status.py has the checks of the status page.
 """
 
+import copy
+import json
 import re
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
-REPO = Path(__file__).resolve().parent.parent
-INDEX = REPO / "site" / "index.html"
-PICKLIST = REPO / "site" / "picklist.html"
+import pytest
 
-# The names that index.html uses for an object from plan.json or
-# pairing_suggestions.json (a week, a quarter, a suggestion, a changelog
-# entry), and for a caught error.
-DATA_VARS = ("w", "info", "s", "sb", "p", "cp", "c", "err")
+from tests import js_harness
+from tests.js_harness import json_file, meal, plan_file, plan_week, run_page
 
-# `+` or `+=`, then an optional `(`, then a data variable with `.` or `[`.
-# \s also matches a line break, so a join split over two lines is found.
-RAW_FIELD = re.compile(
-    r"\+=?\s*\(?\s*\b(?:" + "|".join(DATA_VARS) + r")\s*[.\[]",
-)
+SITE = js_harness.SITE
+NOW = datetime(2026, 4, 15, 10, 0, tzinfo=ZoneInfo("America/Los_Angeles"))
+# It adds an attribute in a quoted value, and an element in both places.
+CANARY = """\" data-canary="1"><b class="canary">x</b>'&amp;"""
+FOUND = """
+  return [page.count('.canary') + page.count('[data-canary]'),
+          page.texts('body')[0].includes(%s)];
+""" % json.dumps(CANARY)
 
-# Lines that may join data raw. A line is allowed only when it starts with
-# the key, after its indent.
-ALLOWED = {
-    "var mealText = ": "renderCalendar() writes mealText through textContent",
-    "mealText += ": "renderCalendar() writes mealText through textContent",
+DATA = {
+    "plan.json": plan_file(
+        [
+            plan_week(
+                date(2026, 4, 13),
+                1,
+                urgent=True,
+                occasion="Test Birthday",
+                note="Test note",
+            )
+        ],
+        [
+            {
+                "date": "2026-04-14",
+                "summary": "1 change",
+                "changes": [{"type": "added", "week": 1, "description": "W added"}],
+            }
+        ],
+    ),
+    "pairing_suggestions.json": {
+        "suggestions": [meal(NOW.date(), bottle="Fake White")]
+    },
+    "cellar.json": {
+        "held": 5,
+        "due": {
+            "years": [2027, 2028],
+            "bottles": 2,
+            "wines": [
+                {
+                    "vintage": "2015",
+                    "name": "Due Wine",
+                    "quantity": 2,
+                    "end": 2027,
+                    "weeks": [{"week": 1, "date": "Apr 13, 2026"}],
+                    "unplanned": 1,
+                }
+            ],
+        },
+        "changes": {"since": "2026-04-09", "entered": ["In"], "left": ["Out"]},
+    },
+    "status.json": {
+        "result": "ok",
+        "run_time": "2026-04-15T09:30:00-07:00",
+        "next_run": "2026-04-15T10:00:00-07:00",
+    },
+    "version.json": {"version": "9.8.7"},
+}
+
+WEEK = "plan.json allWeeks 0 "
+MEAL = "pairing_suggestions.json suggestions 0 "
+DUE = "cellar.json due "
+ENTRY = "plan.json changelogHistory 0 changes 0 "
+
+# The fields that each page shows as text, of those that the canary reaches. Home has a
+# separate test for week.date, because a canary in place of the date gives no card.
+SHOWN = {
+    "index.html": {
+        *(
+            WEEK + field
+            for field in (
+                "week vintage name appellation window score occasion note".split()
+            )
+        ),
+        MEAL + "meal",
+        MEAL + "suggested_bottle vintage",
+        MEAL + "suggested_bottle wine",
+        MEAL + "suggested_bottle window",
+        "version.json version",
+    },
+    "plan.html": {
+        *(WEEK + field for field in ("week", "date", "vintage", "name", "occasion")),
+        ENTRY + "week",
+        ENTRY + "description",
+        "cellar.json changes entered 0",
+        "cellar.json changes left 0",
+        "version.json version",
+    },
+    "due.html": {
+        DUE + "years 0",
+        DUE + "years 1",
+        DUE + "bottles",
+        *(DUE + "wines 0 " + field for field in ("vintage", "name", "quantity", "end")),
+        DUE + "wines 0 weeks 0 week",
+        DUE + "wines 0 weeks 0 date",
+        "version.json version",
+    },
+    "picklist.html": {
+        WEEK + "vintage",
+        WEEK + "name",
+        MEAL + "meal",
+        MEAL + "suggested_bottle vintage",
+        MEAL + "suggested_bottle wine",
+        "version.json version",
+    },
 }
 
 
-def _script(path: Path) -> str:
-    text = path.read_text(encoding="utf-8")
-    blocks = re.findall(r"<script[^>]*>(.*?)</script[^>]*>", text, re.S | re.I)
-    assert blocks, f"no <script> in {path}"
-    return "\n".join(blocks)
+def _leaves(value, path=()):
+    if isinstance(value, dict):
+        items = value.items()
+    elif isinstance(value, list):
+        items = enumerate(value)
+    else:
+        return [path]
+    return [leaf for key, child in items for leaf in _leaves(child, (*path, key))]
 
 
-def _raw_fields(script: str) -> list[str]:
-    lines = script.splitlines()
-    raw = []
-    for match in RAW_FIELD.finditer(script):
-        line = lines[script.count("\n", 0, match.end())].strip()
-        if any(line.startswith(prefix) for prefix in ALLOWED):
-            continue
-        raw.append(line)
-    return raw
+def _with_canary(path):
+    data = copy.deepcopy(DATA)
+    target = data
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = CANARY
+    return {url: json_file(content) for url, content in data.items()}
 
 
-def test_no_data_field_is_concatenated_raw():
-    raw = _raw_fields(_script(INDEX))
+@pytest.mark.parametrize("page", SHOWN)
+def test_no_json_field_adds_markup_and_only_the_known_fields_show(page):
+    def load(path):
+        return run_page(page, _with_canary(path), FOUND, now=NOW)
 
-    assert not raw, "data fields joined to HTML without escapeHtml():\n" + "\n".join(
-        raw
+    paths = _leaves(DATA)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(load, paths))
+
+    names = [" ".join(map(str, path)) for path in paths]
+    raw = [name for name, (added, _) in zip(names, results, strict=True) if added]
+    shown = {name for name, (_, text) in zip(names, results, strict=True) if text}
+    assert not raw, f"fields that go into {page} without escapeHtml(): {raw}"
+    assert shown == SHOWN[page]
+
+
+@pytest.mark.parametrize("name", ["Last-Modified", "error text"])
+def test_the_plan_response_adds_no_markup(name):
+    files = {url: json_file(content) for url, content in DATA.items()}
+    if name == "Last-Modified":
+        files["plan.json"]["modified"] = CANARY
+    else:
+        files["plan.json"]["body"] = CANARY
+
+    assert run_page("index.html", files, FOUND, now=NOW)[0] == 0
+
+
+@pytest.mark.parametrize(
+    "write",
+    ["'<p>' + v.version + '</p>'", "'<p title=\"' + v.version + '\"></p>'"],
+)
+def test_the_canary_finds_a_raw_write(tmp_path, monkeypatch, write):
+    (tmp_path / "raw.html").write_text(
+        '<body><p id="app-version"></p><div id="box"></div><script>'
+        "fetch('version.json').then((r) => r.json()).then((v) => {"
+        f" document.getElementById('box').innerHTML = {write}; }});"
+        "</script></body>",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(js_harness, "SITE", tmp_path)
+
+    found = run_page(
+        "raw.html", _with_canary(("version.json", "version")), FOUND, now=NOW
     )
 
-
-def test_the_scan_finds_a_raw_field():
-    assert _raw_fields("html += '<b>' + w.name + '</b>';")
-    assert _raw_fields("html += sb.wine;")
-    assert _raw_fields("html += '<b>' +\n      w.name + '</b>';")
-    assert _raw_fields("html += '<b>' + (w.name || '') + '</b>';")
-    assert _raw_fields("html += '<b>' + w['name'] + '</b>';")
-    assert _raw_fields("    var mealText = 'x';\nhtml += '<b>' + w.name;")
-    assert not _raw_fields("html += '<b>' + escapeHtml(w.name) + '</b>';")
-    assert not _raw_fields("x = '#grid-' + yr + '-' + season;")
-    assert not _raw_fields("x = a + sw.length;")
-    assert not _raw_fields("    mealText += ' · ' + cp.suggestion.meal;")
+    assert found[0] > 0
 
 
-def test_index_has_no_template_literal():
-    # The scan does not read ${...}, so a template literal could hide a raw field.
-    assert "`" not in _script(INDEX)
+@pytest.mark.parametrize("path", sorted(SITE.glob("*.js")), ids=lambda p: p.name)
+def test_a_script_writes_html_only_through_inner_html(path):
+    # innerHTML is the only HTML write that the harness parses.
+    script = path.read_text(encoding="utf-8")
 
-
-def test_named_fields_are_escaped():
-    script = _script(INDEX)
-    for field in (
-        "info.title",
-        "info.sub",
-        "info.note",
-        "w.vintage",
-        "w.name",
-        "w.window",
-        "w.score",
+    for sink in (
+        "outerHTML",
+        "insertAdjacentHTML",
+        "document.write",
+        "createContextualFragment",
+        "eval(",
+        "new Function",
     ):
-        assert f"escapeHtml({field})" in script, field
-
-
-def test_badge_class_uses_a_fixed_set():
-    script = _script(INDEX)
-
-    assert "'badge badge-' + w.badge" not in script
-    assert "function safeBadge(" in script
-    assert "safeBadge(w.badge)" in script
-
-
-def test_picklist_has_no_html_write():
-    script = _script(PICKLIST)
-    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
         assert sink not in script, sink
+    assert not re.search(r"innerHTML\s*\+=", script)
 
 
-def test_render_calendar_escapes_the_date_and_week():
-    # renderPlan() escapes w.week too, so the check reads only the
-    # renderCalendar() body.
-    script = _script(INDEX)
-    start = script.index("function renderCalendar(")
-    end = script.index("\nfunction ", start + 1)
-    body = script[start:end]
-    for field in ("dayStr", "w.week"):
-        assert f"escapeHtml({field})" in body, field
+def test_the_week_date_adds_no_markup():
+    # A browser ignores text in parentheses, so this date still selects the week.
+    files = {url: json_file(content) for url, content in DATA.items()}
+    plan = json.loads(files["plan.json"]["body"])
+    plan["allWeeks"][0]["date"] = f"Apr 13, 2026 ({CANARY})"
+    files["plan.json"] = json_file(plan)
+
+    assert run_page("index.html", files, FOUND, now=NOW) == [0, True]

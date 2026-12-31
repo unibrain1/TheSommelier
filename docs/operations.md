@@ -46,7 +46,7 @@ To keep a fixed version, use an `X.Y.Z` tag such as `4.3.0`. To get fixes, use a
 
 ### Which version runs
 
-The footer of the plan page, the pick list and the status page shows the version of the image. The same value is at `/version.json`, for example `{"version": "4.3.0"}`.
+The footer of each page shows the version of the image. The same value is at `/version.json`, for example `{"version": "4.3.0"}`.
 
 | Value | Build |
 | --- | --- |
@@ -58,7 +58,7 @@ If the page cannot read `/version.json`, the footer shows `unknown`. A `bash fet
 
 ## Status page
 
-The site has a **Status** tab (`status.html`). It shows how the last sync went, and which features are on. Use it to check a run without the container logs or Healthchecks.io.
+The **Status** link in the footer of each other page opens `status.html`. The page shows how the last sync went, and which features are on. Use it to check a run without the container logs or Healthchecks.io.
 
 Each sync writes `status.json` to the site folder. A sync that stops, or that `kill` or Ctrl-C stops, also writes it, so the page shows a failed run too. For a signal, the file comes when the current step ends. Some stops write no file, so the page keeps the run before it. A container stop (`docker compose down`) does not signal the sync. A forced stop of the sync itself (`kill -9`, for example when memory runs out) ends it at once. A sync that stops at the settings check writes no file if the site folder does not exist yet. The page shows:
 
@@ -83,6 +83,15 @@ The page shows the age of the last run next to the run time, for example `12 min
 If there is no `status.json`, for example before the first sync, the page shows "No run data".
 
 The file holds no secret, URL or token. A reason names a setting, never its value. But the site has no login, so each visitor can see the status page. It shows which features are on, the Claude login mode, and the names of settings that are missing or not valid. Each visitor can also read `status.json`, which holds the time of the next scheduled sync.
+
+### The Old mark
+
+Home, Plan, Due soon and Pick List show the time of the last plan update in the header. They show **Old** in these cases:
+
+- The last run failed.
+- The last run is late, by the rule of the Status page.
+
+If these pages cannot get a run time from `status.json`, they show **Old** for a plan older than 600 minutes.
 
 ## Container health check
 
@@ -157,6 +166,7 @@ Read the log with `docker compose logs the-sommelier`. A step name, such as `fet
 | `Menu enrichment incomplete — some meals use keyword matching only` or `Menu enrichment failed — some or all meals use keyword matching only` | Claude gave no usable details for some meals, or a file could not be written. | No action for one failure. See [Food-wine pairing](architecture.md#food-wine-pairing). |
 | `thisweek.py failed (exit N) — removed thisweek.json` or `today.py failed (exit N) — removed today.json` | The sync could not make the Home Assistant file. | Read the error in the log. See [Home Assistant](home-assistant.md#troubleshooting). |
 | `Digest generation failed` | The sync could not make the digest files. | Read the error in the log. |
+| `Cellar page data failed — removed cellar.json` | The sync could not make `cellar.json`. The **In cellar**, **Due soon** and **Changes** tiles show a dash. Due soon and the 7-day changes on Plan show that they are not available. | Read the error before this line in the log. The next sync tries again. Report it if it repeats. |
 | `menu feature is off — removing the pairings of an earlier run` | `GOOGLE_CALENDAR_ICS_URL` is gone or not valid. | Set the URL again, or ignore the warning if you turned the menu off. |
 | `Skipping sync: another sync holds /tmp/sync.lock` | A sync was still running. | No action. If each sync is skipped, run `docker compose down && docker compose up -d`. |
 | `UNHEALTHY: <url> did not respond (<reason>)` or `UNHEALTHY: <url> gave HTTP <status>` | The web server in the container does not serve the site. | Read the log. Run `docker compose down && docker compose up -d`. |

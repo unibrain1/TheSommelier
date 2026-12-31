@@ -11,6 +11,7 @@
 
 !site/*.html
 !site/*.css
+!site/*.js
 !site/*.png
 !site/*.ico
 

@@ -1988,6 +1988,7 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     (site / ".thisweek.json.AbC123").write_text('{"na')
     (site / ".today.json.XyZ789").write_text("")
     (site / ".status.json.Qw3rty").write_text('{"sch')
+    (site / ".cellar.json.Rt5yui").write_text('{"he')
     # The real digest step writes and renames its own temp files. A stub that
     # writes nothing leaves only the startup rm -f to remove these.
     (harness.app / "scripts" / "generate_digest.py").write_text("raise SystemExit(2)\n")
@@ -1999,6 +2000,39 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     assert result.returncode == 0, _output(result)
     assert not list(site.glob(".*.json.*"))
     assert not list(site.glob("digest.*.tmp"))
+
+
+# --- cellar.json ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("menu_on", [True, False])
+def test_cellar_json_is_published_for_the_web_server(harness, menu_on):
+    result = harness.run("fetch_docker.sh", drop=() if menu_on else MENU_OFF)
+
+    assert result.returncode == 0, _output(result)
+    cellar = Path(harness.env["SITE_DIR"]) / "cellar.json"
+    assert json.loads(cellar.read_text())["held"] == BOTTLES
+    assert cellar.stat().st_mode & 0o777 == 0o644
+
+
+def test_failed_cellar_json_removes_the_old_file_and_warns(harness):
+    site = Path(harness.env["SITE_DIR"])
+    site.mkdir(parents=True)
+    (site / "cellar.json").write_text('{"held": 1}')
+    (harness.app / "scripts" / "page_data.py").write_text(
+        "import sys\nprint('{\"he')\nsys.exit(1)\n"
+    )
+
+    result = harness.run("fetch_docker.sh")
+
+    assert result.returncode == 0, _output(result)
+    assert not (site / "cellar.json").exists()
+    assert not list(site.glob(".cellar.json.*"))
+    _assert_site_files(site)
+    assert "Sync complete" in result.stdout
+    warning = "WARNING: Cellar page data failed — removed cellar.json"
+    assert warning in result.stdout
+    assert warning in _status(harness)["warnings"]
 
 
 # --- Menu calendar is optional ----------------------------------------------

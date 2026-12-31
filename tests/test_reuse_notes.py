@@ -167,8 +167,12 @@ def test_usable_weeks_rejects_a_bad_shape(value):
 
 
 def test_usable_history_keeps_entries_with_a_usable_shape():
-    good = {"date": "2026-11-09", "changes": [{"type": "added", "week": 1}]}
+    change = {"type": "added", "week": 1, "description": "2019 A added"}
+    good = {"date": "2026-11-09", "changes": [change]}
     bad = [
+        {"date": "2026-11-09", "changes": [{"description": "2019 A added"}]},
+        {"date": "2026-11-09", "changes": [{"type": "added"}]},
+        {"date": "2026-11-09", "changes": [{**change, "description": 7}]},
         {"date": 20261109, "changes": []},
         {"date": "2026-11-09", "changes": 5},
         {"date": "2026-11-09", "changes": [None]},

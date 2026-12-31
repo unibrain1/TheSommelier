@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Sommelier — Plan</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.ico" type="image/x-icon">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="header-brand">
+      <img src="logo.png" alt="The Sommelier" class="header-logo">
+      <div class="header-text">
+        <h1><em>The</em> Sommelier</h1>
+        <div class="header-tagline">Drink the right bottles at the right time.</div>
+        <div class="header-sub">One bottle a week</div>
+      </div>
+    </div>
+    <div class="header-side">
+      <div class="header-updated"><span id="updated"></span> <strong class="old-mark" id="updated-old" hidden>Old</strong></div>
+    </div>
+  </div>
+  <nav aria-label="Main">
+    <a href="index.html">Home</a>
+    <a href="plan.html" aria-current="page">Plan</a>
+    <a href="picklist.html">Pick List</a>
+  </nav>
+</header>
+
+<main>
+  <h2>52-week plan</h2>
+  <div class="filters" id="filters" role="group" aria-label="Filter">
+    <button type="button" data-filter="all" aria-pressed="true">All</button>
+    <button type="button" data-filter="urgent" aria-pressed="false">Urgent</button>
+    <button type="button" data-filter="red" aria-pressed="false">Red</button>
+    <button type="button" data-filter="white" aria-pressed="false">White</button>
+    <button type="button" data-filter="rose" aria-pressed="false">Rosé</button>
+    <button type="button" data-filter="sparkling" aria-pressed="false">Sparkling</button>
+  </div>
+  <p class="page-message" id="message" role="status">Loading...</p>
+  <ul class="rows" id="plan-rows"></ul>
+  <details class="changes" id="changes">
+    <summary>What Changed</summary>
+    <div id="changes-week"></div>
+    <h3>History of the last 90 days</h3>
+    <div id="changes-history"></div>
+  </details>
+</main>
+
+<footer><a href="status.html">Status</a> · The Sommelier · Version <span id="app-version">unknown</span></footer>
+
+<script src="common.js"></script>
+<script src="plan.js"></script>
+</body>
+</html>

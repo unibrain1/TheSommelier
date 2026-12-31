@@ -23,7 +23,7 @@ import json
 import os
 import sys
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 # Ensure TZ env var is respected (Docker containers default to UTC)
@@ -135,7 +135,7 @@ def build_score(wine: dict) -> str | None:
 
 
 def build_location(wine: dict) -> str:
-    """Return 'Location / Bin' string for cellar pick list."""
+    """Return 'Location / Bin' string for the digest."""
     parts = [wine.get("Location", ""), wine.get("Bin", "")]
     return " / ".join(p for p in parts if p and p != "Unknown")
 
@@ -507,32 +507,68 @@ def plan_key(w: dict) -> str:
     return f"{w.get('vintage', '')}|{w.get('name', '')}"
 
 
-def diff_plans(old_weeks: list[dict], new_weeks: list[dict]) -> list[dict]:
-    """Compare two allWeeks lists and return changelog entries."""
-    old_by_key: dict[str, list[int]] = {}
-    for w in old_weeks:
-        k = plan_key(w)
-        old_by_key.setdefault(k, []).append(w.get("week", 0))
+def week_start(w: dict) -> date | None:
+    """Return the start date of a plan week, or None if it has no valid date."""
+    raw = w.get("date")
+    if not isinstance(raw, str):
+        return None
+    try:
+        return datetime.strptime(raw, "%b %d, %Y").date()
+    except ValueError:
+        return None
 
-    new_by_key: dict[str, list[int]] = {}
-    for w in new_weeks:
-        k = plan_key(w)
-        new_by_key.setdefault(k, []).append(w.get("week", 0))
+
+def _slots_by_wine(weeks: list[dict]) -> dict[str, dict[date | int, int]]:
+    """Map each wine to its slots, and each slot to its week number.
+
+    A slot is the start date of the week. A week with no valid date uses its
+    week number as the slot.
+    """
+    slots: dict[str, dict[date | int, int]] = {}
+    for w in weeks:
+        number = w.get("week", 0)
+        slots.setdefault(plan_key(w), {})[week_start(w) or number] = number
+    return slots
+
+
+def diff_plans(old_weeks: list[dict], new_weeks: list[dict]) -> list[dict]:
+    """Compare two allWeeks lists and return changelog entries.
+
+    The dates are compared, because each Monday moves every week number. A
+    week that ended before the new plan starts is not a removal. It is
+    reported only as the first half of a move, when the same wine has an added
+    week that no other removal matches.
+    """
+    old_by_key = _slots_by_wine(old_weeks)
+    new_by_key = _slots_by_wine(new_weeks)
+    new_start = min((d for w in new_weeks if (d := week_start(w))), default=None)
 
     changes: list[dict] = []
 
-    all_keys = set(old_by_key) | set(new_by_key)
-    for key in sorted(all_keys):
-        old_weeks_list = old_by_key.get(key, [])
-        new_weeks_list = new_by_key.get(key, [])
+    for key in sorted(set(old_by_key) | set(new_by_key)):
+        old_slots = old_by_key.get(key, {})
+        new_slots = new_by_key.get(key, {})
         vintage, name = key.split("|", 1)
         label = f"{vintage} {name}"
 
-        for wk in sorted(set(old_weeks_list) - set(new_weeks_list)):
+        added = [slot for slot in new_slots if slot not in old_slots]
+        past: list[date] = []
+        removed: list[date | int] = []
+        for slot in old_slots:
+            if slot in new_slots:
+                continue
+            if new_start and isinstance(slot, date) and slot < new_start:
+                past.append(slot)
+            else:
+                removed.append(slot)
+        unmatched = max(len(added) - len(removed), 0)
+        removed += sorted(past, reverse=True)[:unmatched]
+
+        for wk in sorted(old_slots[slot] for slot in removed):
             changes.append(
                 {"type": "removed", "week": wk, "description": f"{label} removed"}
             )
-        for wk in sorted(set(new_weeks_list) - set(old_weeks_list)):
+        for wk in sorted(new_slots[slot] for slot in added):
             changes.append(
                 {"type": "added", "week": wk, "description": f"{label} added"}
             )
@@ -569,9 +605,9 @@ def usable_history(value: object) -> list[dict]:
     """Return the changelog entries of a live plan that have a usable shape.
 
     main() compares each `date` with a cutoff string, so a `date` that is not
-    a str would stop the run. The site reads `type` from each item of
-    `changes`, so `changes` must be a list of dicts. The run drops the other
-    entries.
+    a str would stop the run. The site and page_data.py read `type` and
+    `description` from each item of `changes`, so each item must be a dict
+    with both as a str. The run drops the other entries.
     """
     if not isinstance(value, list):
         return []
@@ -581,7 +617,12 @@ def usable_history(value: object) -> list[dict]:
         if isinstance(e, dict)
         and isinstance(e.get("date"), str)
         and isinstance(e.get("changes"), list)
-        and all(isinstance(c, dict) for c in e["changes"])
+        and all(
+            isinstance(c, dict)
+            and isinstance(c.get("type"), str)
+            and isinstance(c.get("description"), str)
+            for c in e["changes"]
+        )
     ]
 
 

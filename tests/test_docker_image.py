@@ -228,6 +228,18 @@ def test_site_serves_index_from_image_and_plan_from_volume(sandbox, running):
     assert plan.stdout.strip() == '{"seeded": true}'
 
 
+def test_site_serves_every_page_script(running):
+    name, _ = running
+    scripts = sorted(path.name for path in REPO.glob("site/*.js"))
+    assert scripts
+
+    for script in scripts:
+        headers = _exec(name, "curl", "-sfI", f"http://127.0.0.1:8080/{script}")
+        assert headers.returncode == 0, script
+        # A browser does not run a script with another type under nosniff.
+        assert "javascript" in headers.stdout, headers.stdout
+
+
 def test_site_serves_the_dev_version_of_a_local_build(running):
     name, _ = running
 
@@ -322,6 +334,7 @@ def test_image_holds_no_secret_or_personal_file(sandbox, tmp_path):
         "config/holidays.yaml",
         "config/evolution_tracks.yaml",
         "site/plan.json",
+        "site/cellar.json",
         "site/report.json",
         "site/digest.html",
         "data/state.txt",

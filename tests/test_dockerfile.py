@@ -166,6 +166,7 @@ def _ignored(path: str) -> bool:
         ".git/HEAD",
         "docker-compose.override.yml",
         "site/plan.json",
+        "site/cellar.json",
         "site/thisweek.json",
         "site/digest.html",
         "site/status.json",
@@ -194,6 +195,14 @@ def test_dockerignore_excludes(path):
 def test_dockerignore_keeps_what_the_container_runs(path):
     assert (REPO / path).exists(), path
     assert not _ignored(path), f"{path} would be missing from the image"
+
+
+def test_dockerignore_keeps_every_site_script():
+    # Each page loads its script. A page without its script shows no data.
+    scripts = [path.relative_to(REPO).as_posix() for path in REPO.glob("site/*.js")]
+
+    assert scripts
+    assert [path for path in scripts if _ignored(path)] == []
 
 
 # --- Supply chain ----------------------------------------------------------

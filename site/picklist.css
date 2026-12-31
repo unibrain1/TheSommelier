@@ -1,189 +1,24 @@
-/* Pick List — standalone print-optimized cellar report */
+/* Pick List: the bottle rows and the print layout. Loaded after style.css. */
 
-:root {
-  --accent: #325d88;
-  --accent-light: #d6dfe7;
-  --muted: #8e8c84;
-  --border: #dfd7ca;
-  --text: #3e3f3a;
-  --urgent: #d9534f;
-}
-
-* { box-sizing: border-box; margin: 0; padding: 0; }
-
-body {
-  font-family: 'DM Sans', sans-serif;
-  font-size: 13px;
-  color: var(--text);
-  background: white;
-  padding: 24px;
-  max-width: 1000px;
-  margin: 0 auto;
-}
-
-h1 {
-  font-family: 'Playfair Display', serif;
-  font-size: 1.5rem;
-  font-weight: 500;
-  color: var(--accent);
-  margin-bottom: 4px;
-}
-
-.subtitle {
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 16px;
-}
-
-.back-link {
-  display: inline-block;
-  margin-bottom: 16px;
-  font-size: 12px;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.back-link:hover { text-decoration: underline; }
-
-/* Week filter */
-.week-filter {
+.pick-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.filter-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-}
-
-.filter-btn {
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  padding: 4px 14px;
-  font-family: 'DM Sans', sans-serif;
-  font-size: 12px;
-  font-weight: 500;
+  gap: 14px;
+  min-height: 56px;
+  padding: 8px 16px;
   cursor: pointer;
-  border-radius: 100px;
 }
 
-.filter-btn:hover { border-color: #999; color: var(--text); }
-.filter-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pick-row input { flex: none; width: 22px; height: 22px; }
+.pick-text { min-width: 0; }
+.pick-text > span { display: block; }
 
-/* Table */
-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-}
+/* A line through the text shows a pulled bottle. A fade would make the small gray text too light. */
+.pick-row input:checked + .pick-text { text-decoration: line-through; color: var(--muted); }
 
-thead th {
-  text-align: left;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding: 8px 6px;
-  border-bottom: 2px solid var(--border);
-  white-space: nowrap;
-}
-
-tbody td {
-  padding: 6px;
-  border-bottom: 1px solid #eee;
-  vertical-align: top;
-  text-align: left;
-}
-
-tbody tr:hover { background: #faf8f5; }
-
-.check { width: 24px; text-align: center; }
-.check input { width: 14px; height: 14px; cursor: pointer; }
-
-.wk { width: 30px; font-weight: 600; color: var(--muted); text-align: center; }
-.date-col { width: 90px; white-space: nowrap; color: var(--muted); }
-
-.wine-col { font-weight: 500; }
-.wine-col .vintage { color: var(--accent); font-style: italic; }
-
-.notes-col {
-  font-size: 11px;
-  color: var(--muted);
-  font-style: italic;
-}
-
-.loc { font-size: 11px; color: var(--muted); }
-
-.type-badge {
-  display: inline-block;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  padding: 1px 6px;
-  border-radius: 100px;
-}
-
-.type-red { background: #f5e8e8; color: #8b3a3a; }
-.type-white { background: #f7f0dc; color: #c49b2a; }
-.type-rose { background: #fce4ef; color: #e83e8c; }
-.type-sparkling { background: #e8f5fb; color: #29abe0; }
-
-.urgent-row td { color: var(--urgent); }
-.urgent-row .wine-col { font-weight: 600; }
-
-.pairing-row td { color: var(--accent); font-style: italic; }
-
-.pairing-label {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: white;
-  background: var(--accent);
-  padding: 1px 5px;
-  border-radius: 100px;
-  margin-right: 4px;
-}
-
-.section-header td {
-  padding: 14px 6px 6px;
-  font-family: 'Playfair Display', serif;
-  font-size: 1rem;
-  font-weight: 500;
-  color: var(--text);
-  border-bottom: 2px solid var(--border);
-}
-
-.total {
-  margin-top: 16px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-footer {
-  margin-top: 32px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Print */
 @media print {
-  body { padding: 12px; }
-  .back-link, .week-filter { display: none; }
-  table { font-size: 10px; }
-  thead th { font-size: 9px; }
-  tbody td { padding: 4px; }
-  .check input { width: 12px; height: 12px; }
-  .section-header td { padding: 10px 4px 4px; font-size: 0.9rem; }
-  tbody tr:hover { background: none; }
+  .header-side, nav, .filters, footer { display: none; }
+  .header-logo { width: 48px; height: 48px; }
+  .pick-row { min-height: 0; padding: 4px 8px; }
+  .rows > li { break-inside: avoid; }
 }

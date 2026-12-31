@@ -18,7 +18,7 @@ external services and publishes a static web page.
 | External data | `curl` calls in `pipeline.sh`, `scripts/fetch_community_notes.py` | Untrusted input from CellarTracker, Google Calendar and RSS |
 | Settings and secrets | `scripts/settings.py`, `scripts/healthcheck.py` | Secrets in logs and errors, the Healthchecks key in a URL |
 | LLM calls | `scripts/wine_utils.py` (`claude` CLI), `scripts/generate_notes.py`, `scripts/enrich_menu.py` | Prompt injection from menu text and wine notes |
-| Site | `site/index.html`, `site/picklist.html`, `site/status.html` | XSS from JSON data |
+| Site | `site/*.html`, `site/*.js` | XSS from JSON data, private data in a public file |
 | Container | `Dockerfile`, `docker-compose.yml` | User, mounts, pinned versions |
 
 ## Secrets
@@ -70,6 +70,13 @@ external services and publishes a static web page.
 - JS writes JSON data into the page only through `escapeHtml()` or
   `textContent`. Wine names, notes, appellations and menu text are external
   data.
+- A badge or confidence value from JSON becomes a class name only from a
+  fixed list.
+- New JavaScript goes in a `.js` file. A page has no inline `<script>` block
+  and no `on*=` handler attribute. The one exception is the script in
+  `status.html`.
+- `cellar.json` is public. It holds wine names, counts, years and plan weeks.
+  A location, value, price or setting in it is a finding.
 - A URL built from JSON data needs a scheme check (`javascript:`).
 - A script or stylesheet from a third-party host has a pinned version.
 

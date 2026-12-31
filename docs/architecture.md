@@ -18,7 +18,7 @@ How the sync builds the plan, how it ranks wines, how it pairs wine with food, a
 8. Compare the plan with your inventory.
 9. If the menu and Claude features are on, ask Claude for the food details of each new meal.
 10. If the menu feature is on, suggest a pairing for each meal.
-11. Publish the plan, the comparison report and the pairings to the site.
+11. Publish the plan, the comparison report and the pairings to the site. Then make `cellar.json`, the counts and lists for the pages. If this fails, remove the old `cellar.json`, add a warning and continue.
 12. If Home Assistant is on (`HA_ENABLED`), write `thisweek.json` and `today.json`. If it is off, remove them.
 13. Write the morning digest files.
 14. Write `status.json` for the [status page](operations.md#status-page).
@@ -70,15 +70,26 @@ The Python scripts in `scripts/`:
 | `enrich_menu.py`, `pairing.py`, `wine_keywords.py` | Pair wine with food. |
 | `thisweek.py`, `today.py` | Make the Home Assistant files. |
 | `generate_digest.py`, `send_digest.py` | Make and send the digest email. |
+| `page_data.py` | Make `cellar.json` for the site pages. |
 | `run_status.py`, `healthcheck.py`, `container_health.py` | Report the run state. |
 | `wine_utils.py` | Shared helpers. |
 
-The site serves the pages from the `site/` folder of the code. The sync writes these files to the site folder:
+The site serves the pages from the `site/` folder of the code. The pages have no build step:
+
+- `common.js` holds the shared code, for example the header, the **Old** rule and the pick list.
+- `index.html`, `plan.html`, `due.html` and `picklist.html` each load `common.js` and one script of their own.
+- `status.html` loads `common.js` and keeps its own inline script.
+- The header and the navigation are static HTML in each page. `tests/test_site_markup.py` keeps them the same.
+
+[Pages](features.md#pages) tells what each page shows.
+
+The sync writes these files to the site folder:
 
 | File | Content |
 | --- | --- |
 | `plan.json` | The 52-week plan. |
 | `report.json` | The comparison of the plan and the inventory. |
+| `cellar.json` | The bottles held, the wines due soon and the plan changes of the last 7 days. It is public. |
 | `pairing_suggestions.json` | The pairings, with the menu feature on. |
 | `thisweek.json`, `today.json` | The Home Assistant data, with Home Assistant on. |
 | `status.json` | The result of the last sync. |
@@ -156,7 +167,7 @@ The plan never schedules some bottles, even if they score well:
 
 The sync compares your meal plan with your cellar. For each meal, it scores the wine that the plan has for that week. If that wine does not match, or matches only in part, the sync looks for a better bottle. The sync uses the variety of the planned wine to improve the match.
 
-The pairing on the site shows one of these:
+Home shows one of these for each meal of this week and next week:
 
 - **The Sommelier suggests:** a better bottle from your cellar.
 - **planned wine pairs well**, when the planned wine matches the meal.
@@ -184,7 +195,7 @@ Use a checkout to develop, or to build the image yourself. To run the published 
 
 - Python 3.14, the version that CI and the image use
 - `curl` and `jq`, which the sync scripts run
-- [Node.js](https://nodejs.org) (`node`) — required for the status page tests. `tests/test_site_status_js.py` runs the page script in `node`. Without `node`, the test fails. It does not skip.
+- [Node.js](https://nodejs.org) (`node`) — required for the tests of the site pages. These tests run the page scripts in `node`. Without `node`, they fail. They do not skip.
 - A [CellarTracker](https://www.cellartracker.com) account
 - A Google Calendar with meal plans — optional, for menu pairing, see [Menu plan](menu.md)
 - [1Password CLI](https://developer.1password.com/docs/cli/) (`op`) — optional, only to run `op run` with secret references, see [Keep secrets in 1Password](configuration.md#keep-secrets-in-1password)

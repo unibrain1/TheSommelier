@@ -492,11 +492,12 @@ def test_the_example_food_words_are_keywords():
     assert "](../scripts/wine_keywords.py)" in section
 
 
-def test_the_readme_lists_the_status_tab_and_only_user_pages():
+def test_the_readme_lists_the_status_page_and_only_user_pages():
     text = _text("README.md")
 
     features = _section(text, "## Features")
-    assert "- **Status tab**" in features
+    assert "- **Status page**" in features
+    assert "link in the page footer" in features
     assert "](docs/operations.md#status-page)" in features
     assert "CLAUDE.md" not in _section(text, "## Documentation")
 

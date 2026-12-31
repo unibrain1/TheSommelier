@@ -13,17 +13,19 @@
 <body class="status-page">
 
 <header>
-  <div class="header-brand">
-    <img src="logo.png" alt="The Sommelier" class="header-logo">
-    <div class="header-text">
-      <h1><em>The</em> Sommelier</h1>
-      <div class="header-tagline">Status of the last run.</div>
+  <div class="header-inner">
+    <div class="header-brand">
+      <img src="logo.png" alt="The Sommelier" class="header-logo">
+      <div class="header-text">
+        <h1><em>The</em> Sommelier</h1>
+        <div class="header-tagline">Status of the last run.</div>
+      </div>
     </div>
   </div>
 </header>
 
 <main class="status-main">
-  <a href="index.html" class="back-link">&larr; Back to plan</a>
+  <a href="index.html" class="back-link">&larr; Back to home</a>
 
   <p class="status-message" id="status-message" role="status">Loading...</p>
 
@@ -73,7 +75,10 @@
 
 <footer>The Sommelier · Version <span id="app-version">unknown</span></footer>
 
+<script src="common.js"></script>
 <script>
+// The time constants, the late rule and the version footer are in common.js.
+
 // A fixed map gives the badge class, so no text from status.json reaches className.
 var RESULT_CLASS = {
   'ok': 'status-ok',
@@ -108,15 +113,6 @@ function formatRunTime(value) {
   return date.toLocaleString();
 }
 
-var MINUTE_MS = 60000;
-var FUTURE_TOLERANCE_MS = 5 * MINUTE_MS;
-var OLD_GRACE_MS = 60 * MINUTE_MS;
-var OLD_FALLBACK_MS = 600 * MINUTE_MS;
-
-function parseTime(value) {
-  return typeof value === 'string' ? Date.parse(value) : NaN;
-}
-
 // now is in ms since the epoch. Gives '' for a time that is not valid or is more than
 // FUTURE_TOLERANCE_MS in the future.
 function ageText(runTime, now) {
@@ -128,15 +124,6 @@ function ageText(runTime, now) {
   var hours = Math.floor(minutes / 60);
   if (hours < 24) return hours + ' h ' + (minutes % 60) + ' min ago';
   return Math.floor(hours / 24) + ' d ago';
-}
-
-// The next due time comes from the sync. The age limit is for a status.json with no valid next_run.
-function isOld(runTime, nextRun, now) {
-  var run = parseTime(runTime);
-  if (isNaN(run) || run - now > FUTURE_TOLERANCE_MS) return false;
-  var next = parseTime(nextRun);
-  if (!isNaN(next)) return now > next + OLD_GRACE_MS;
-  return now - run > OLD_FALLBACK_MS;
 }
 
 // The data on the page, or null when the page shows a message in its place.
@@ -160,19 +147,19 @@ function warningList(warnings) {
   return ul;
 }
 
-function showMessage(text) {
+function showStatusMessage(text) {
   shownData = null;
   document.getElementById('status-content').hidden = true;
   document.getElementById('status-message').textContent = text;
 }
 
 function showNoData() {
-  showMessage('No run data');
+  showStatusMessage('No run data');
 }
 
 // A render error is a defect in status.json or in this page, so it is not "No run data".
 function showRenderError(e) {
-  showMessage('Status data not valid');
+  showStatusMessage('Status data not valid');
   console.error('status.json: render failed', e);
 }
 
@@ -293,15 +280,7 @@ setInterval(function() {
   loadStatus();
 }, MINUTE_MS);
 
-// The version has its own fetch, so a missing version.json never stops the page.
-fetch('version.json').then(function(r) {
-  if (!r.ok) { console.warn('version.json: HTTP ' + r.status); return; }
-  return r.json().then(function(v) {
-    if (v && typeof v.version === 'string' && v.version) {
-      document.getElementById('app-version').textContent = v.version;
-    }
-  });
-}).catch(function(e) { console.warn('version.json: ' + e); });
+showVersion();
 </script>
 </body>
 </html>
