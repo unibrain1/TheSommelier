@@ -33,7 +33,7 @@ Run the full pipeline end-to-end and validate all generated outputs.
    python3 -c 'import json; d = json.load(open("site/insights.json")); print(sorted(d))'
    ```
 
-   The third command prints `['empty', 'schema']` when the inventory has no rows. Otherwise it prints `['drunk', 'flow', 'grape', 'history', 'opening', 'producers', 'regions', 'schema', 'start', 'stats', 'today', 'types', 'windows']`. A missing `site/insights.json` is not a failure when the log shows the warning `CellarTracker bottles fetch failed`. Any other missing file is a failure.
+   The third command prints `['drunk', 'flow', 'grape', 'history', 'opening', 'producers', 'regions', 'schema', 'start', 'stats', 'today', 'types', 'windows']`. A missing `site/insights.json` is not a failure when the log shows the warning `CellarTracker bottles fetch failed`. Any other missing file is a failure.
 
 3. **Launch Playwright** to verify the site renders (if Playwright MCP is available):
 
