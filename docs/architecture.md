@@ -83,7 +83,7 @@ The site serves the pages from the `site/` folder of the code. The pages have no
 - `common.js` holds the shared code, for example the header, the **Old** rule and the pick list.
 - `index.html`, `plan.html`, `due.html`, `picklist.html` and `insights.html` each load `common.js` and one script of their own. `insights.html` also loads `insights.css`.
 - `status.html` loads `common.js` and keeps its own inline script.
-- The header and the navigation are static HTML in each page. `tests/test_site_markup.py` keeps them the same.
+- The header and the navigation are static HTML in each page. `tests/test_site_markup.py` keeps them the same. Only the header of `index.html` also has the tiles.
 
 [Pages](features.md#pages) tells what each page shows.
 

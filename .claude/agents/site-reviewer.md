@@ -39,7 +39,7 @@ Follow these steps:
 - JSON data that goes into the page without `escapeHtml()` or `textContent`.
 - An inline `<script>` block or an `on*=` handler attribute. The one exception is the script in `status.html`.
 - `insights.json` with `"empty": true` (no rows) must show the no-data message, not an error. A missing `insights.json` must show the same message.
-- A header or navigation that is not the same in `index.html`, `plan.html`, `due.html`, `picklist.html` and `insights.html`. The current-page mark is different by design.
+- A header or navigation that is not the same in `index.html`, `plan.html`, `due.html`, `picklist.html` and `insights.html`. The current-page mark and the tiles of the `index.html` header are different by design.
 - A page that fails when an optional file is missing: `cellar.json`, `insights.json`, `pairing_suggestions.json`, `status.json` or `version.json`.
 
 ## Output Format

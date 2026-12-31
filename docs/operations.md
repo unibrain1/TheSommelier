@@ -99,7 +99,7 @@ The Insights page reads `insights.json`. Each sync makes this file from two Cell
 
 The file is public. It holds counts, the total estimated value, and the names of grapes, regions and producers. It holds no wine name, location, bin, price or store.
 
-To set the first day of the history, set `CELLAR_HISTORY_START` in `compose.yaml` or in `.env`. Use the form `YYYY-MM-DD`. Use a date from 1900 that is not in the future. Then run `docker compose down && docker compose up -d`. The next sync uses the new value. The setting changes only the Insights data. It does not change `history.db`.
+To set the first day of the history, set `CELLAR_HISTORY_START` in the `environment` section of `compose.yaml`. With `docker-compose.yml`, or for `bash fetch.sh`, set it in `.env`. Use the form `YYYY-MM-DD`. Use a date from 1900 that is not in the future. Then run `docker compose down && docker compose up -d`. The next sync uses the new value. The setting changes only the Insights data. It does not change `history.db`.
 
 - With the setting, the bottles held on that day count as opening stock. Only later events count as bought, removed or drunk.
 - With no setting, the history starts at the first purchase.
