@@ -21,7 +21,7 @@ function renderDue(due) {
   showMessage('');
 }
 
-// The list does not need plan.json, so a plan that does not load shows only in the header.
+// The list does not need plan.json, so a bad plan does not stop the list. loadPage() still fills the header.
 loadPage().catch(function(e) { console.warn('plan.json: ' + e); });
 fetchOptional('cellar.json').then(function(cellar) {
   if (!cellar) throw new Error('no cellar.json');

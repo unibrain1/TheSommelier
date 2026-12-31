@@ -2,10 +2,11 @@
 
 import re
 import subprocess
+from html.parser import HTMLParser
 
 import pytest
 
-from tests.js_harness import SITE
+from tests.js_harness import SITE, page_scripts
 
 PAGES = ("index.html", "plan.html", "due.html", "picklist.html")
 CURRENT = ' aria-current="page"'
@@ -182,6 +183,153 @@ def test_a_dim_or_pulled_row_uses_no_opacity_on_text():
             if "opacity" in rule
         ]
         assert faded == ([".pairing-row.past svg"] if name == "style.css" else [])
+
+
+# ---- Hidden elements ----
+
+# One part of a compound selector: tag or *, #id, .class, [attr], or :pseudo.
+SIMPLE = re.compile(r"(\*|[a-z][\w-]*)|([#.:]+)([\w-]+)|\[([\w-]+)[^\]]*\]")
+
+
+class _Elements(HTMLParser):
+    """Collect each element of a page as (attributes, ancestors)."""
+
+    VOID = frozenset({"area", "br", "hr", "img", "input", "link", "meta"})
+
+    def __init__(self):
+        super().__init__()
+        self.found, self.open = [], []
+
+    def handle_starttag(self, tag, attrs):
+        element = {"tag": tag, **dict(attrs)}
+        self.found.append((element, list(self.open)))
+        if tag not in self.VOID:
+            self.open.append(element)
+
+    def handle_endtag(self, tag):
+        assert self.open.pop()["tag"] == tag
+
+
+def _matches(element: dict, compound: str) -> bool:
+    """Return False only when a part of the compound selector cannot match."""
+    for tag, mark, name, attr in SIMPLE.findall(compound):
+        if tag not in ("", "*", element["tag"]):
+            return False
+        if mark == "#" and name != element.get("id"):
+            return False
+        if mark == "." and name not in (element.get("class") or "").split():
+            return False
+        # A script can set or remove [hidden] and [open] at any time.
+        if attr and attr not in ("hidden", "open") and attr not in element:
+            return False
+    return True
+
+
+def _specificity(selector: str) -> tuple[int, int, int]:
+    parts = SIMPLE.findall(selector)
+    ids = sum(mark == "#" for _, mark, _, _ in parts)
+    classes = sum(mark in (".", ":") or bool(attr) for _, mark, _, attr in parts)
+    return ids, classes, sum(tag not in ("", "*") for tag, _, _, _ in parts)
+
+
+def _hides(selector: str, element: dict, ancestors: list[dict]) -> bool:
+    """Tell if a [hidden] selector matches. Only descendant selectors count."""
+    *upper, last = selector.split()
+    if "[hidden]" not in last or re.search(r"[>+~]", selector):
+        return False
+    return _matches(element, last) and all(
+        any(_matches(up, part) for up in ancestors) for part in upper
+    )
+
+
+def _script_targets(script: str) -> set[str]:
+    """Return the #id or .class of each element that a script writes .hidden on."""
+    targets = set()
+    for write in re.finditer(r"([\w$]+|\))\.hidden\s*=(?!=)", script):
+        before, name = script[: write.end(1)], write.group(1)
+        if name == ")":
+            found = re.findall(r"getElementById\('([\w-]+)'\)$", before)
+            mark = "#"
+        else:
+            found = re.findall(
+                rf"\b{name} = document\.getElementById\('([\w-]+)'\)", before
+            )
+            mark = "#"
+            if not found:
+                found = re.findall(
+                    rf"querySelectorAll\('\.([\w-]+)'\)\.forEach\(function\({name}\)",
+                    before,
+                )
+                mark = "."
+        assert found, (
+            f"unknown target of .hidden: {script[write.start() - 60 : write.end()]}"
+        )
+        targets.add(mark + found[-1])
+    return targets
+
+
+def _hidden_elements(page: str) -> list[tuple[str, dict, list[dict]]]:
+    parser = _Elements()
+    parser.feed(_page(page))
+    targets = set().union(*map(_script_targets, page_scripts(page)))
+    hidden = []
+    for element, ancestors in parser.found:
+        names = {f"#{element.get('id')}"}
+        names |= {f".{c}" for c in (element.get("class") or "").split()}
+        if "hidden" in element or names & targets:
+            label = element.get("id") or element.get("class")
+            hidden.append((label, element, ancestors))
+    return hidden
+
+
+@pytest.mark.parametrize(
+    ("page", "expected"),
+    [
+        ("index.html", {"updated-old"}),
+        ("plan.html", {"updated-old", "filters", "changes"}),
+        ("due.html", {"updated-old"}),
+        ("picklist.html", {"updated-old", "ranges"}),
+        (
+            "status.html",
+            {
+                "status-content",
+                "run-old",
+                "failed-step-row",
+                "failed-step",
+                "run-warnings",
+                "run-warnings-empty",
+            },
+        ),
+    ],
+)
+def test_no_css_rule_shows_a_hidden_element(page, expected):
+    hidden = _hidden_elements(page)
+    sheets = re.findall(r'<link rel="stylesheet" href="([^":]+)">', _page(page))
+    rules = [
+        (selector.strip(), rule["display"])
+        for sheet in sheets
+        for selectors, rule in _rules((SITE / sheet).read_text(encoding="utf-8"))
+        if "display" in rule
+        for selector in selectors.split(",")
+    ]
+
+    assert {label for label, _, _ in hidden} == expected
+    assert rules
+    for label, element, ancestors in hidden:
+        for selector, display in rules:
+            if display.startswith("none") or not _matches(
+                element, selector.split()[-1]
+            ):
+                continue
+            assert any(
+                value.startswith("none")
+                and _hides(other, element, ancestors)
+                and (
+                    "!important" in value
+                    or _specificity(other) > _specificity(selector)
+                )
+                for other, value in rules
+            ), f"{label}: '{selector}' sets display: {display}"
 
 
 # ---- Phone ----

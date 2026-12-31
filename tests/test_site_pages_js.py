@@ -338,3 +338,93 @@ def test_failed_meal_suggestions_give_a_message_on_the_pick_list():
     )
 
     assert out == ["Meal suggestions are not available. Refresh the page.", 2]
+
+
+def test_a_wine_planned_twice_has_two_rows_with_their_own_ticks():
+    weeks = weeks_from(MONDAY, 6)
+    weeks[1].update(name=weeks[0]["name"])
+
+    out = _meal_picks(
+        weeks,
+        [],
+        """const two = page.texts('.row-info');
+        if (two.length !== 2) return [two];
+        page.check('.pick-row input', 1, true);
+        page.click('[data-range="4"]');
+        const boxes = page.attrs('.pick-row input').map((a) => 'checked' in a);
+        return [two, boxes, page.texts('#pick-summary')[0]];""",
+    )
+
+    assert out == [
+        ["Red · Bottle of the week, Apr 13", "Red · Bottle of the week, Apr 20"],
+        [False, True, False, False],
+        "Next 4 weeks · 1 of 4 pulled",
+    ]
+
+
+def test_a_later_meal_keeps_the_reason_of_the_planned_week():
+    weeks = weeks_from(MONDAY, 2)
+    weeks[0].update(vintage="2019", name="Planned Wine")
+
+    out = _meal_picks(
+        weeks,
+        [meal(MONDAY + timedelta(days=9), "Stew", "Planned Wine")],
+        "return page.texts('.row-info');",
+    )
+
+    assert out == [
+        "Red · Bottle of the week, Apr 13",
+        "Red · Bottle of the week, Apr 20",
+    ]
+
+
+def test_two_meals_for_an_unplanned_bottle_keep_the_first_reason():
+    meals = [
+        meal(MONDAY + timedelta(days=2), "Stew", "Fake White"),
+        meal(MONDAY + timedelta(days=8), "Pie", "Fake White"),
+    ]
+
+    out = _meal_picks(
+        weeks_from(MONDAY, 2),
+        meals,
+        "return [page.texts('.row-wine'), page.texts('.row-info')];",
+    )
+
+    assert out == [
+        ["2018 Test Estate 1", "2019 Fake White", "2018 Test Estate 2"],
+        [
+            "Red · Bottle of the week, Apr 13",
+            "White · Wed, Apr 15: Stew",
+            "Red · Bottle of the week, Apr 20",
+        ],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("type_", "label"),
+    [("Red", "Red"), ("White - Sparkling", "Sparkling"), ("Rosé", "Rosé")],
+)
+def test_a_suggested_bottle_has_the_badge_of_its_type(type_, label):
+    entry = meal(NOW.date(), "Stew", "Fake Bottle")
+    entry["suggested_bottle"]["type"] = type_
+
+    out = _meal_picks(
+        weeks_from(MONDAY, 1),
+        [entry],
+        "const at = page.texts('.row-wine').indexOf('2019 Fake Bottle');"
+        "return page.texts('.row-info')[at];",
+    )
+
+    assert out == f"{label} · Wed, Apr 15: Stew"
+
+
+def test_the_meal_warning_stays_when_the_range_changes():
+    out = _meal_picks(
+        weeks_from(MONDAY, 4),
+        [],
+        """page.click('[data-range="4"]');
+        return [page.texts('#message')[0], page.count('.row-wine')];""",
+        {"body": "{}", "status": 500},
+    )
+
+    assert out == ["Meal suggestions are not available. Refresh the page.", 4]

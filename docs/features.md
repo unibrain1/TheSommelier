@@ -27,7 +27,7 @@ Home has four tiles:
 | **Due soon** | The bottles with a drinking window that ends in one of the next two calendar years | Due soon |
 | **Changes** | The wines that entered or left the plan in the last 7 days | What Changed on Plan |
 
-A window that ends this year does not count as due soon. A wine with no drinking window in CellarTracker does not count either. A wine that only moves to another week does not count as a change.
+A window that ends this year or earlier does not count as due soon. A wine with no drinking window in CellarTracker does not count either. A wine that only moves to another week does not count as a change. A wine whose planned week passed does not count as a wine that left the plan.
 
 Below the tiles are **This week** and **Next week**. A week starts on Monday. Each card shows the data that the plan has for the bottle:
 

@@ -24,7 +24,7 @@ from generate_plan import diff_plans, format_date
 
 
 def week(vintage: str, name: str, week_number: int) -> dict:
-    """Minimal week dict — only the three keys diff_plans() cares about."""
+    """A week with no date, so diff_plans() compares it by week number."""
     return {"vintage": vintage, "name": name, "week": week_number}
 
 

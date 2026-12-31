@@ -1,5 +1,5 @@
 // Shared code of the site pages. This file does nothing at load: each page calls
-// the functions that it needs. status.html uses only the late rule and the version.
+// the functions that it needs. status.html uses only the time helpers, the late rule and the version.
 
 const MINUTE_MS = 60000;
 const FUTURE_TOLERANCE_MS = 5 * MINUTE_MS;

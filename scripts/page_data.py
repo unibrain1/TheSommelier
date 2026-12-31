@@ -2,7 +2,8 @@
 """Build cellar.json, the cellar counts and lists that the site pages show.
 
 Input:  inventory.json and plan.json paths (positional arguments)
-Output: the JSON to stdout. A bad input gives no output and a non-zero exit.
+Output: the JSON to stdout. A missing file or bad JSON gives no output and a
+non-zero exit. So does a plan with no allWeeks list or no changelogHistory.
 
 The file is public, as plan.json is. It holds wine names, counts and years,
 and no location, value or price.
