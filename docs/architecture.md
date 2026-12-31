@@ -9,7 +9,7 @@ How the sync builds the plan, how it ranks wines, how it pairs wine with food, a
 `pipeline.sh` runs these steps in order:
 
 1. Check the settings.
-2. Fetch your CellarTracker inventory, notes, food tags and consumption history. If the menu feature is on, also fetch your Google Calendar menu. If it is off, remove the menu and pairing suggestion files of earlier runs.
+2. Fetch your CellarTracker inventory, notes, food tags, consumption history and bottle export. If the menu feature is on, also fetch your Google Calendar menu. If it is off, remove the menu and pairing suggestion files of earlier runs.
 3. Read the inventory, the consumption history and the menu into JSON files.
 4. Save a snapshot of the cellar for the day in `history.db` in the data folder, so that the [cellar history](#cellar-history) grows over time.
 5. If the community notes feature is on, fetch the CellarTracker community notes. If it is off, check the saved notes file.
@@ -18,7 +18,7 @@ How the sync builds the plan, how it ranks wines, how it pairs wine with food, a
 8. Compare the plan with your inventory.
 9. If the menu and Claude features are on, ask Claude for the food details of each new meal.
 10. If the menu feature is on, suggest a pairing for each meal.
-11. Publish the plan, the comparison report and the pairings to the site. Then make `cellar.json`, the counts and lists for the pages. If this fails, remove the old `cellar.json`, add a warning and continue.
+11. Publish the plan, the comparison report and the pairings to the site. Then make `cellar.json`, the counts and lists for the pages. If this fails, remove the old `cellar.json`, add a warning and continue. Then make `insights.json` from the bottle export and the inventory. If the bottle export is missing, remove the old `insights.json`. If the build fails, remove it and add a warning. The run continues in both cases.
 12. If Home Assistant is on (`HA_ENABLED`), write `thisweek.json` and `today.json`. If it is off, remove them.
 13. Write the morning digest files.
 14. Write `status.json` for the [status page](operations.md#status-page).
@@ -34,6 +34,8 @@ The sync builds the schedule again from scratch each time. CellarTracker is the 
 
 `history.db` is a SQLite database. Its `snapshot` table has one row for each wine for each day, with the quantity, estimated value, drinking window and CellarTracker score. The last sync of a day replaces the earlier rows of that day. CellarTracker cannot give this history again, so include the data folder in your backups. If the sync cannot save the snapshot, it shows a warning and continues.
 
+`CELLAR_HISTORY_START` does not change `history.db`. It sets the first day of the Cellar Insights data only. See [Cellar Insights](operations.md#cellar-insights).
+
 ## Data sources
 
 | Source | Data | Without it |
@@ -41,6 +43,7 @@ The sync builds the schedule again from scratch each time. CellarTracker is the 
 | CellarTracker inventory | Bottles, varieties, scores, drinking windows, quantities | The run stops. |
 | CellarTracker notes and food tags | Your tasting notes and food pairings | The run continues with a warning. |
 | CellarTracker consumption history | The bottles that you drank | The run continues with a warning. |
+| CellarTracker bottle export (`Table=Bottles`) | Purchase and removal dates, for the Cellar Insights page | The run continues with a warning. The Insights page has no data. |
 | CellarTracker community notes feed | Notes of other users | With the feature on, the run continues with a warning. |
 | Google Calendar `.ics` URL | Your menu | With the feature off, no pairings. With the feature on, a failed fetch stops the run. |
 | Claude | Tasting notes and food details | No new notes, and keyword matching for new meals. |
@@ -67,6 +70,7 @@ The Python scripts in `scripts/`:
 | `generate_plan.py`, `scoring.py`, `plan_file.py` | Build the plan. |
 | `generate_notes.py` | Ask Claude for tasting notes. |
 | `compare.py` | Compare the plan with the inventory. |
+| `insights_data.py` | Make `insights.json` for the Cellar Insights page. |
 | `enrich_menu.py`, `pairing.py`, `wine_keywords.py` | Pair wine with food. |
 | `thisweek.py`, `today.py` | Make the Home Assistant files. |
 | `generate_digest.py`, `send_digest.py` | Make and send the digest email. |
@@ -77,7 +81,7 @@ The Python scripts in `scripts/`:
 The site serves the pages from the `site/` folder of the code. The pages have no build step:
 
 - `common.js` holds the shared code, for example the header, the **Old** rule and the pick list.
-- `index.html`, `plan.html`, `due.html` and `picklist.html` each load `common.js` and one script of their own.
+- `index.html`, `plan.html`, `due.html`, `picklist.html` and `insights.html` each load `common.js` and one script of their own. `insights.html` also loads `insights.css`.
 - `status.html` loads `common.js` and keeps its own inline script.
 - The header and the navigation are static HTML in each page. `tests/test_site_markup.py` keeps them the same.
 
@@ -90,6 +94,7 @@ The sync writes these files to the site folder:
 | `plan.json` | The 52-week plan. |
 | `report.json` | The comparison of the plan and the inventory. |
 | `cellar.json` | The bottles held, the wines due soon and the plan changes of the last 7 days. It is public. |
+| `insights.json` | The data of the Cellar Insights page. It is public. It holds no wine name, location, bin, price or store. |
 | `pairing_suggestions.json` | The pairings, with the menu feature on. |
 | `thisweek.json`, `today.json` | The Home Assistant data, with Home Assistant on. |
 | `status.json` | The result of the last sync. |

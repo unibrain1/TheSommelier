@@ -482,6 +482,58 @@ def test_no_current_file_names_a_removed_page(page):
     assert [name for name in names if page in _text(name)] == []
 
 
+# --- Cellar Insights -------------------------------------------------------
+
+INSIGHTS_DOCS = (
+    "README.md",
+    "docs/architecture.md",
+    "docs/features.md",
+    "docs/operations.md",
+    ".claude/rules/pipeline.md",
+)
+
+
+@pytest.mark.parametrize("name", INSIGHTS_DOCS)
+def test_the_doc_names_the_insights_page(name):
+    assert re.search(r"Cellar Insights|insights\.json", _text(name)), name
+
+
+@pytest.mark.parametrize("name", INSIGHTS_DOCS)
+def test_the_doc_names_the_bottles_fetch(name):
+    assert re.search(r"\bTable=Bottles\b", _text(name)), name
+
+
+def _repo_files() -> list[str]:
+    """Return the tracked files and the new files that git does not ignore."""
+    return subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+
+
+def test_git_has_no_export_and_no_insights_data():
+    files = _repo_files()
+
+    assert "site/insights.html" in files
+    assert [
+        n for n in files if n.endswith(".tsv") or Path(n).name == "insights.json"
+    ] == []
+
+
+@pytest.mark.parametrize(
+    "path", ["site/insights.json", "data/bottles.tsv", "data/inventory.tsv"]
+)
+def test_git_ignores_the_cellar_file(path):
+    proc = subprocess.run(
+        ["git", "check-ignore", "-q", "--no-index", path], cwd=REPO, check=False
+    )
+
+    assert proc.returncode == 0, path
+
+
 def test_the_example_food_words_are_keywords():
     section = _section(_text("docs/menu.md"), "### Recognized food words")
     groups = re.findall(r"^- \*\*[^*]+\*\*: (.+)$", section, re.M)

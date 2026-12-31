@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -1446,3 +1447,97 @@ def test_get_schedule_rejects_a_lone_line_break(name):
     result = run_cli(["get", name], {var: "\n"})
     assert result.returncode == 1
     assert "holds a control character" in result.stderr
+
+
+# --- CELLAR_HISTORY_START ------------------------------------------------
+
+HISTORY_WARNING = (
+    "WARNING: CELLAR_HISTORY_START is not a date in the form YYYY-MM-DD, "
+    "or it is in the future. The Cellar Insights page has no data."
+)
+
+
+@pytest.mark.parametrize("value", [None, "", "   "], ids=["unset", "empty", "blank"])
+def test_history_start_not_set_gives_none(clean_env, value):
+    if value is not None:
+        clean_env.setenv("CELLAR_HISTORY_START", value)
+
+    assert settings.history_start() is None
+
+
+@pytest.mark.parametrize(
+    "value", ["2022-04-04", "2025-03-09", "2025-03-10", " 2025-03-10 "]
+)
+def test_history_start_not_after_today_is_returned(clean_env, value):
+    clean_env.setenv("CELLAR_HISTORY_START", value)
+
+    start = settings.history_start(date(2025, 3, 10))
+
+    assert start == date.fromisoformat(value.strip())
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "2025-03-11",
+        "abc",
+        "2022-4-4",
+        "20220404",
+        "2022-W14-1",
+        "2022-13-01",
+        "2022-02-30",
+        "04/04/2022",
+        "2022-04-04T00:00:00",
+        "op://vault/item/start",
+    ],
+)
+def test_history_start_invalid_or_future_raises_without_value(clean_env, value):
+    clean_env.setenv("CELLAR_HISTORY_START", value)
+
+    with pytest.raises(settings.SettingError) as error:
+        settings.history_start(date(2025, 3, 10))
+
+    assert str(error.value) == (
+        "ERROR: CELLAR_HISTORY_START is not valid. "
+        "Use a date in the form YYYY-MM-DD that is not in the future."
+    )
+
+
+def test_history_start_with_no_today_argument_uses_current_date(clean_env):
+    today = date.today()
+    clean_env.setenv("CELLAR_HISTORY_START", today.isoformat())
+    assert settings.history_start() == today
+
+    clean_env.setenv("CELLAR_HISTORY_START", (today + timedelta(days=1)).isoformat())
+    with pytest.raises(settings.SettingError):
+        settings.history_start()
+
+
+@pytest.mark.parametrize(
+    "values",
+    [{}, {"CELLAR_HISTORY_START": ""}, {"CELLAR_HISTORY_START": "2022-04-04"}],
+    ids=["unset", "blank", "valid"],
+)
+def test_check_usable_history_start_gives_no_warning(values):
+    result = run_cli(["check"], {**REQUIRED_VALUES, **values})
+
+    assert result.returncode == 0
+    assert "CELLAR_HISTORY_START" not in result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("value", ["SECRET-canary-start", "2999-01-01"])
+def test_check_invalid_history_start_warns_and_exits_zero(value):
+    result = run_cli(["check"], {**REQUIRED_VALUES, "CELLAR_HISTORY_START": value})
+
+    assert result.returncode == 0
+    assert HISTORY_WARNING in result.stderr.splitlines()
+    assert value not in result.stdout + result.stderr
+
+
+def test_check_unresolved_history_start_also_gives_op_warning(clean_env):
+    clean_env.setenv("CELLAR_HISTORY_START", "op://vault/item/start")
+
+    _, warnings, _ = settings.check_lines()
+
+    assert HISTORY_WARNING in warnings
+    assert settings.OP_WARNING in warnings

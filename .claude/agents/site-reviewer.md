@@ -14,6 +14,7 @@ The generator scripts define the JSON schema. Do not trust a list of keys from m
 | `plan.json` | `scripts/generate_plan.py` writes the file, including `changelogHistory`. It uses helpers in `scripts/wine_utils.py`. `scripts/generate_notes.py` then adds the `note` field to week entries. |
 | `pairing_suggestions.json` | `scripts/pairing.py` |
 | `cellar.json` | `scripts/page_data.py` |
+| `insights.json` | `scripts/insights_data.py` (run by `pipeline.sh`) |
 | `status.json` | `scripts/run_status.py` |
 | `version.json` | The `Dockerfile` (build arg `VERSION`) |
 
@@ -37,8 +38,9 @@ Follow these steps:
 - CSS classes that no JS or HTML uses.
 - JSON data that goes into the page without `escapeHtml()` or `textContent`.
 - An inline `<script>` block or an `on*=` handler attribute. The one exception is the script in `status.html`.
-- A header or navigation that is not the same in `index.html`, `plan.html`, `due.html` and `picklist.html`. The current-page mark is different by design.
-- A page that fails when an optional file is missing: `cellar.json`, `pairing_suggestions.json`, `status.json` or `version.json`.
+- `insights.json` with `"empty": true` (no rows) must show the no-data message, not an error. A missing `insights.json` must show the same message.
+- A header or navigation that is not the same in `index.html`, `plan.html`, `due.html`, `picklist.html` and `insights.html`. The current-page mark is different by design.
+- A page that fails when an optional file is missing: `cellar.json`, `insights.json`, `pairing_suggestions.json`, `status.json` or `version.json`.
 
 ## Output Format
 

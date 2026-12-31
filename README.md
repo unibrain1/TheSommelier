@@ -12,6 +12,7 @@ The Sommelier reads your [CellarTracker](https://www.cellartracker.com) cellar a
 
 - **Two-week Home page** — The bottles of this week and next week, and four counts for your cellar. [Pages](docs/features.md#pages)
 - **Plan, Due soon and Pick List** — The 52 weeks, the bottles with a window that ends soon, and the bottles to pull. [Pages](docs/features.md#pages)
+- **Cellar Insights** — What the cellar holds, how it changed since your chosen start date, and when to drink it. Each sync fetches the CellarTracker `Table=Bottles` export for it. [Insights](docs/features.md#insights)
 - **Drinking plan** — One bottle a week for 52 weeks, ranked by drinking window, season, variety and CellarTracker rating. [How it works](docs/architecture.md#how-wines-are-ranked)
 - **Seasons and holidays** — Light wines for spring and summer, bold reds for fall and winter, special bottles on your holidays. [Plan configuration](docs/plan-configuration.md)
 - **Food-wine pairing** — One suggestion from your cellar for each meal in your Google Calendar. [Pairing](docs/architecture.md#food-wine-pairing), [Menu plan](docs/menu.md)
@@ -84,7 +85,7 @@ docker compose down && docker compose up -d
 | Page | Content |
 | --- | --- |
 | [Configuration](docs/configuration.md) | Flag and secret rules, a table of the environment variables that you set, and 1Password. |
-| [Pages and features](docs/features.md) | The pages of the site, menu pairing, digest email, Claude notes and login, community notes, Healthchecks.io. |
+| [Pages and features](docs/features.md) | The pages of the site, Cellar Insights, menu pairing, digest email, Claude notes and login, community notes, Healthchecks.io. |
 | [Home Assistant](docs/home-assistant.md) | REST sensors for the wine of the week and today's pairing. |
 | [Menu plan](docs/menu.md) | Get your meal plan from Google Calendar, and write entries for the best pairings. |
 | [Plan configuration](docs/plan-configuration.md) | Holidays in `holidays.yaml` and evolution tracks in `evolution_tracks.yaml`. |

@@ -58,6 +58,22 @@ NOTES_HEADER = ["iWine", "Wine", "TastingDate", "TastingNotes"]
 FOODTAGS_HEADER = ["iWine", "Wine", "FoodTag"]
 CONSUMED_HEADER = ["iWine", "Vintage", "Wine", "ConsumeDate", "ConsumeNote", "Type"]
 
+# The Table=Bottles columns that the Cellar Insights data reads, and columns
+# with private values that it must not publish.
+BOTTLES_HEADER = [
+    "BottleState",
+    "ConsumptionDate",
+    "PurchaseDate",
+    "Region",
+    "ShortType",
+    "Type",
+    "Wine",
+    "Location",
+    "Bin",
+    "Price",
+    "StoreName",
+]
+
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
 
 
@@ -221,6 +237,26 @@ def build_inventory_tsv(path: Path, today: date | None = None, copies: int = 1) 
 def build_header_only_tsv(path: Path, headers: list[str]) -> Path:
     """Write a TSV file with a header and no rows."""
     return write_tsv(path, headers, [])
+
+
+def bottle_row(
+    bought: str,
+    consumed: str = "",
+    *,
+    short_type: str = "",
+    wine_type: str = "Red",
+    region: str = "Alpha",
+    state: str = "1",
+) -> dict:
+    """Return one Table=Bottles row. Dates are M/D/YYYY, as in the export."""
+    return {
+        "BottleState": state,
+        "ConsumptionDate": consumed,
+        "PurchaseDate": bought,
+        "Region": region,
+        "ShortType": short_type,
+        "Type": wine_type,
+    }
 
 
 def build_ics(today: date | None = None) -> str:

@@ -53,6 +53,7 @@ The kind tells where the value goes when you use `compose.yaml`. Put a `secret` 
 | `HEALTHCHECK_DIGEST_URL` | none | No | secret | Healthchecks.io. The full ping URL of a second check for the scheduled digest send. It holds the key. When set, the digest send pings this check, not `HEALTHCHECK_URL`. With `http://`, each sync logs a warning. |
 | `HA_ENABLED` | off | No | flag | Home Assistant. Only `true`, `1` or `yes` turns on the Home Assistant data. |
 | `HEALTH_MAX_AGE_MINUTES` | `600` | No | plain | Container health check. Docker marks the container as unhealthy when the plan is older than this many minutes. See [Container health check](operations.md#container-health-check). |
+| `CELLAR_HISTORY_START` | none | No | plain | Cellar Insights. First day of the history, as `YYYY-MM-DD`. It is not in the future. Bottles held that day count as opening stock. With no value, the history starts at the first purchase. See [Cellar Insights](operations.md#cellar-insights). |
 
 ## Keep secrets in 1Password
 

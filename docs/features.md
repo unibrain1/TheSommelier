@@ -12,9 +12,10 @@ What each page shows, what each optional feature does, and how to turn it on.
 | Plan | `plan.html` | The 52 weeks and What Changed | The **Plan** link |
 | Due soon | `due.html` | Wines with a drinking window that ends soon | The **Due soon** tile |
 | Pick List | `picklist.html` | The bottles to pull | The **Pick List** link or the **To pull** tile |
+| Insights | `insights.html` | The cellar over time, the value and the drinking windows | The **Insights** tab |
 | Status | `status.html` | The result of the last sync | The **Status** link in the footer |
 
-The header of Home, Plan, Due soon and Pick List shows the time of the last plan update. It shows **Old** when the last run failed or is late. See [the Old mark](operations.md#the-old-mark).
+The header of Home, Plan, Due soon, Pick List and Insights shows the time of the last plan update. It shows **Old** when the last run failed or is late. See [the Old mark](operations.md#the-old-mark).
 
 ### Home
 
@@ -61,6 +62,31 @@ The Pick List starts with this week and next week. You can also show 4 weeks, 8 
 
 The page keeps your ticks only until you close or reload it.
 
+### Insights
+
+Insights shows what the cellar holds and how it changed. Each sync makes `insights.json` from the inventory and the CellarTracker `Table=Bottles` export. JavaScript in the browser draws the charts from this file. The top of the page shows these counts:
+
+- The bottles that you hold, and the bottles not yet delivered
+- The estimated value, with the number of bottles that have a value
+- The bottles drunk in the last 12 months
+- The bottles with a drinking window that ends in the next two years
+
+The sections below the counts are:
+
+- **The life of the cellar**: the bottles held on the start date, at each month end and today
+- **Your grape**: the most common grape, as a share of all bottles
+- **Over time**: the bottles held, by type and by region
+- **When to drink them**: the bottles, by the last year of their drinking window
+- **Regions**: the bottles held now, by region
+- **What came in, what went out**: the bottles bought and removed, by year
+- **What you drank**: the bottles drunk, by year and type
+- **Top producers**: the five producers with the most bottles
+- **Seasons**: the bottles drunk, by month
+
+The history starts on the date in `CELLAR_HISTORY_START`. The bottles held that day count as opening stock, not as purchases. With no setting, the history starts at the first purchase. See [Configuration](configuration.md#environment-variables).
+
+With no data, the page says so. The export is empty, or the sync did not make `insights.json`. See [Cellar Insights](operations.md#cellar-insights).
+
 ### When the menu feature is off
 
 - Home shows the two week cards with no meal rows.
@@ -69,6 +95,8 @@ The page keeps your ticks only until you close or reload it.
 ### Public data
 
 The site has no login. The pages read `cellar.json`, so each visitor can read that file, as with `plan.json`. It holds wine names, bottle counts, years and plan weeks. It holds no location, value, price or setting.
+
+The Insights page reads `insights.json`, which each visitor can also read. It holds counts, the total estimated value, and the names of grapes, regions and producers. It holds no wine name, location, bin, price or store.
 
 ## Optional features
 

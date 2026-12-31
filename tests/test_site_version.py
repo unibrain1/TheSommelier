@@ -10,7 +10,7 @@ from tests.js_harness import SITE, json_file, page_scripts, run_page
 NOW = datetime(2026, 4, 15, 17, 0, tzinfo=timezone.utc)
 # The harness has no fake for the DOM calls of status.html. For that page, the static
 # checks below apply, and the function is the same.
-PAGES = ("index.html", "plan.html", "due.html", "picklist.html")
+PAGES = ("index.html", "plan.html", "due.html", "picklist.html", "insights.html")
 ALL_PAGES = (*PAGES, "status.html")
 VERSION = "return page.texts('#app-version')[0];"
 

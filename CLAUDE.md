@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Personal wine cellar management project. It keeps a 52-week drinking plan in step with a live CellarTracker inventory and a Google Calendar menu plan. A scheduled pipeline (every 30 minutes, 06:00–22:00 Pacific) makes a new plan, adds tasting notes through Claude, and publishes a static web app.
+Personal wine cellar management project. It keeps a 52-week drinking plan in step with a live CellarTracker inventory and a Google Calendar menu plan. A scheduled pipeline (every 30 minutes, 06:00–22:00 Pacific) makes a new plan, adds tasting notes through Claude, and publishes a static web app. The app has a Cellar Insights page, which reads `insights.json`. The pipeline makes this file from the CellarTracker `Table=Bottles` and `Table=Inventory` exports.
 
 The flow of a sync is in `docs/architecture.md`. The user docs start at `README.md`. `docs/plans/` and `data/` are gitignored.
 
@@ -42,6 +42,8 @@ Production runs the published image on the owner's homelab server, from the Home
 - `scripts/settings.py` owns all env rules. Do not read `os.environ` for settings in other scripts.
 - The pipeline makes the schedule again on each run. Do not edit `plan.json` by hand. The one permitted edit is to remove `note` values from the live `plan.json`, to get new notes.
 - The optional `holidays.yaml` and `evolution_tracks.yaml` files hold personal data. Git ignores them.
+- `CELLAR_HISTORY_START` is an optional setting for the Cellar Insights history start (`YYYY-MM-DD`). Set it on the server, not in the repo.
+- `insights.json` is public. It holds no wine name, location, bin, price or store. `scripts/insights_data.py` gets the type badge from `TYPE_TO_BADGE`. Do not copy it.
 
 ## Deployment Gotchas
 

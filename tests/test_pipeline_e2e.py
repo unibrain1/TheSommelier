@@ -26,14 +26,17 @@ import pytest
 from pairing import suggest_pairings
 
 from tests.helpers import (
+    BOTTLES_HEADER,
     CONSUMED_HEADER,
     FOODTAGS_HEADER,
     NOTES_HEADER,
+    bottle_row,
     build_community_rss,
     build_header_only_tsv,
     build_ics,
     build_inventory_tsv,
     ha_rest_sensors,
+    write_tsv,
 )
 from tests.test_suggest_pairings import _inventory_wine, _monday_str, _plan_week
 
@@ -52,6 +55,12 @@ FAKE_PASSWORD = "fake-password-canary"
 BOTTLE_COPIES = 14
 BOTTLES = 6 * BOTTLE_COPIES
 ICS_URL = "https://calendar.example.test/private/menu.ics"
+# Fixed past dates, so the insights values do not change with the day of the run.
+INSIGHTS_BOTTLES = [
+    bottle_row("1/10/2024"),
+    bottle_row("5/5/2024"),
+    bottle_row("6/1/2024", "7/1/2024", short_type="Drank"),
+]
 
 # Reads the config on stdin (`-K -`) like real curl, logs its argv and the
 # URL it would send, and copies the fixture. The URL is `url?data&data...` in
@@ -60,6 +69,8 @@ ICS_URL = "https://calendar.example.test/private/menu.ics"
 # exits 28, the curl timeout code, so each run also checks the timeouts. A
 # missing fixture is an HTTP error for `curl -f`: exit 22. Without globoff,
 # real curl reads [] and {} as a glob and fails a URL with them: exit 3.
+# A `<fixture>.partial` file is a download that stops: exit 18 after the copy.
+# A `<fixture>.nofile` file is a reply that curl saves no file for: exit 0.
 FAKE_CURL = r"""#!/usr/bin/env python3
 import os, re, shutil, sys
 
@@ -159,10 +170,16 @@ if not globoff and re.search(r"[\[\]{}]", url):
     sys.exit(3)
 name = "menu.ics"
 for table, fixture in (("Inventory", "inventory.tsv"), ("Notes", "notes.tsv"),
-                       ("FoodTags", "foodtags.tsv"), ("Consumed", "consumed.tsv")):
+                       ("FoodTags", "foodtags.tsv"), ("Consumed", "consumed.tsv"),
+                       ("Bottles", "bottles.tsv")):
     if "Table=" + table in url:
         name = fixture
 source = os.path.join(os.environ["FAKE_CURL_FIXTURES"], name)
+if os.path.isfile(source + ".nofile"):
+    sys.exit(0)
+if os.path.isfile(source + ".partial"):
+    shutil.copy(source + ".partial", out)
+    sys.exit(18)
 if not os.path.isfile(source):
     sys.exit(22)
 shutil.copy(source, out)
@@ -306,6 +323,7 @@ def harness(tmp_path, server) -> Harness:
     build_header_only_tsv(fixtures / "foodtags.tsv", FOODTAGS_HEADER)
     build_header_only_tsv(fixtures / "consumed.tsv", CONSUMED_HEADER)
     (fixtures / "menu.ics").write_text(build_ics(), encoding="utf-8")
+    write_tsv(fixtures / "bottles.tsv", BOTTLES_HEADER, INSIGHTS_BOTTLES)
 
     fake_bin = tmp_path / "fakebin"
     fake_bin.mkdir()
@@ -389,9 +407,9 @@ def test_pipeline_runs_with_tmp_data_and_site_dirs(harness):
     result = harness.run("fetch_docker.sh")
 
     assert result.returncode == 0, _output(result)
-    # The fake ran: one call for each of the five fetches.
+    # The fake ran: one call for each of the six fetches.
     urls = harness.curl_urls()
-    assert len(urls) == 5, urls
+    assert len(urls) == 6, urls
     plan = json.loads((site / "plan.json").read_text())
     assert len(plan["allWeeks"]) == 52
     _assert_site_files(site)
@@ -1989,6 +2007,7 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     (site / ".today.json.XyZ789").write_text("")
     (site / ".status.json.Qw3rty").write_text('{"sch')
     (site / ".cellar.json.Rt5yui").write_text('{"he')
+    (site / ".insights.json.Ui7opa").write_text('{"sch')
     # The real digest step writes and renames its own temp files. A stub that
     # writes nothing leaves only the startup rm -f to remove these.
     (harness.app / "scripts" / "generate_digest.py").write_text("raise SystemExit(2)\n")
@@ -2050,9 +2069,9 @@ def test_pipeline_without_calendar_url_runs(harness):
     assert result.returncode == 0, _output(result)
     assert (site / "plan.json").is_file()
     assert (site / "report.json").is_file()
-    # The four CellarTracker fetches ran. No call went to the calendar.
+    # The five CellarTracker fetches ran. No call went to the calendar.
     urls = harness.curl_urls()
-    assert len(urls) == 4, urls
+    assert len(urls) == 5, urls
     assert all(urlparse(u).hostname == "www.cellartracker.com" for u in urls), urls
     assert not any("calendar" in u or u.endswith(".ics") for u in urls), urls
     for folder in (data, site):
@@ -2203,7 +2222,7 @@ def test_credentials_are_not_in_curl_argv(harness):
 
     assert result.returncode == 0, _output(result)
     argvs = harness.curl_argvs()
-    assert len(argvs) == 5, argvs
+    assert len(argvs) == 6, argvs
     for argv in argvs:
         for secret in (FAKE_PASSWORD, FAKE_USER, ICS_URL):
             assert secret not in argv, argv
@@ -2222,7 +2241,7 @@ def test_credentials_are_url_encoded(harness):
 
     assert result.returncode == 0, _output(result)
     ct_urls = [u for u in harness.curl_urls() if "Table=" in u]
-    assert len(ct_urls) == 4, ct_urls
+    assert len(ct_urls) == 5, ct_urls
     # curl writes lowercase hex. Compare with no case, as curl versions differ.
     credentials = "User=a+user&Password=p%26w%22d%5cx+%25%2b%7b%7d"
     base = "https://www.cellartracker.com/xlquery.asp?Format=tab&Table="
@@ -2231,6 +2250,7 @@ def test_credentials_are_url_encoded(harness):
         f"{base}Notes&{credentials}".lower(),
         f"{base}FoodTags&{credentials}".lower(),
         f"{base}Consumed&{credentials}".lower(),
+        f"{base}Bottles&{credentials}".lower(),
     }
     assert {u.lower() for u in ct_urls} == expected
 
@@ -2521,8 +2541,13 @@ def test_rejected_login_on_inventory_fails_the_fetch_step_and_keeps_the_plan(har
             "- WARNING: CellarTracker consumed fetch failed — "
             "continuing without consumed data",
         ),
+        (
+            "bottles.tsv",
+            "- WARNING: CellarTracker bottles fetch failed — "
+            "continuing without Cellar Insights data",
+        ),
     ],
-    ids=["Notes", "FoodTags", "Consumed"],
+    ids=["Notes", "FoodTags", "Consumed", "Bottles"],
 )
 def test_rejected_login_on_optional_table_warns_and_removes_the_reply(
     harness, fixture, warning
@@ -2562,3 +2587,162 @@ def test_reply_that_is_not_the_login_page_is_kept_with_no_warning(harness, reply
     assert not [line for line in listed if "CellarTracker" in line]
     saved = Path(harness.env["DATA_DIR"]) / "notes.tsv"
     assert saved.read_text(encoding="latin-1") == reply
+
+
+# --- insights.json (the data of the Cellar Insights page) ---------------------
+
+INSIGHTS_FETCH_WARNING = (
+    "WARNING: CellarTracker bottles fetch failed — "
+    "continuing without Cellar Insights data"
+)
+INSIGHTS_BUILD_WARNING = "WARNING: Cellar Insights data failed — removed insights.json"
+
+
+def _insights_site(harness: Harness) -> Path:
+    """Return the site folder with an insights.json of an earlier run in it."""
+    site = Path(harness.env["SITE_DIR"])
+    site.mkdir(parents=True)
+    (site / "insights.json").write_text('{"schema": 1, "old": true}')
+    return site
+
+
+def _insights(harness: Harness) -> dict:
+    return json.loads((Path(harness.env["SITE_DIR"]) / "insights.json").read_text())
+
+
+def _assert_no_insights_but_plan_published(harness: Harness, result) -> None:
+    site = Path(harness.env["SITE_DIR"])
+    assert result.returncode == 0, _output(result)
+    assert not (site / "insights.json").exists()
+    assert not list(site.glob(".insights.json.*"))
+    _assert_site_files(site)
+    assert (site / "cellar.json").is_file()
+    assert "Sync complete" in result.stdout
+
+
+@pytest.mark.parametrize("menu_on", [True, False])
+def test_insights_json_is_published_for_the_web_server(harness, menu_on):
+    result = harness.run("fetch_docker.sh", drop=() if menu_on else MENU_OFF)
+
+    assert result.returncode == 0, _output(result)
+    site = Path(harness.env["SITE_DIR"])
+    data = _insights(harness)
+    assert (data["start"], data["opening"]) == ("2024-01-10", 0)
+    assert data["stats"]["bottles"] == BOTTLES
+    assert data["flow"]["bought"][0] == 3
+    assert data["drunk"]["total"] == 1
+    assert (site / "insights.json").stat().st_mode & 0o777 == 0o644
+    assert not list(site.glob(".insights.json.*"))
+    assert "Cellar Insights" not in result.stdout + result.stderr
+
+
+def test_insights_second_run_updates_the_data(harness):
+    first = harness.run("fetch_docker.sh")
+    assert first.returncode == 0, _output(first)
+    assert _insights(harness)["drunk"]["total"] == 1
+    write_tsv(
+        harness.fixtures / "bottles.tsv",
+        BOTTLES_HEADER,
+        [*INSIGHTS_BOTTLES, bottle_row("2/2/2024", "3/3/2024", short_type="Drank")],
+    )
+
+    second = harness.run("fetch_docker.sh")
+
+    assert second.returncode == 0, _output(second)
+    assert _insights(harness)["drunk"]["total"] == 2
+
+
+def test_insights_header_only_bottles_export_gives_empty_data(harness):
+    build_header_only_tsv(harness.fixtures / "bottles.tsv", BOTTLES_HEADER)
+
+    result = harness.run("fetch_docker.sh")
+
+    assert result.returncode == 0, _output(result)
+    assert _insights(harness) == {"schema": 1, "empty": True}
+
+
+def test_insights_history_start_setting_sets_the_opening_stock(harness):
+    result = harness.run(
+        "fetch_docker.sh", extra={"CELLAR_HISTORY_START": "2024-06-01"}
+    )
+
+    assert result.returncode == 0, _output(result)
+    data = _insights(harness)
+    assert (data["start"], data["opening"]) == ("2024-06-01", 3)
+    assert data["flow"]["bought"][0] == 0
+
+
+@pytest.mark.parametrize("value", ["04/04/2022", "2999-01-01"])
+def test_insights_invalid_history_start_warns_and_removes_the_file(harness, value):
+    _insights_site(harness)
+
+    result = harness.run("fetch_docker.sh", extra={"CELLAR_HISTORY_START": value})
+
+    _assert_no_insights_but_plan_published(harness, result)
+    assert INSIGHTS_BUILD_WARNING in result.stdout
+    assert "ERROR: CELLAR_HISTORY_START is not valid." in result.stderr
+    warnings = _status(harness)["warnings"]
+    assert INSIGHTS_BUILD_WARNING in warnings
+    assert any(w.startswith("WARNING: CELLAR_HISTORY_START is not") for w in warnings)
+
+
+@pytest.mark.parametrize("failure", ["http-error", "partial", "login-page"])
+def test_insights_failed_bottles_fetch_warns_and_removes_the_files(harness, failure):
+    _insights_site(harness)
+    fixture = harness.fixtures / "bottles.tsv"
+    if failure == "http-error":
+        fixture.unlink()
+    elif failure == "partial":
+        # A header and one whole row: the file would build if it stayed.
+        lines = fixture.read_text(encoding="latin-1").splitlines(keepends=True)
+        (harness.fixtures / "bottles.tsv.partial").write_text(
+            "".join(lines[:2]), encoding="latin-1"
+        )
+    else:
+        fixture.write_text(LOGIN_PAGE, encoding="latin-1")
+
+    result = harness.run("fetch_docker.sh")
+
+    assert any("Table=Bottles&" in u for u in harness.curl_urls())
+    _assert_no_insights_but_plan_published(harness, result)
+    assert not (Path(harness.env["DATA_DIR"]) / "bottles.tsv").exists()
+    assert INSIGHTS_FETCH_WARNING in result.stdout
+    assert INSIGHTS_BUILD_WARNING not in result.stdout
+    assert _status(harness)["warnings"] == [INSIGHTS_FETCH_WARNING]
+
+
+def test_insights_bottles_file_of_an_earlier_run_is_not_used(harness):
+    # curl can end with exit 0 and save no file. Only the removal before the
+    # fetch keeps the old file out of this run.
+    site = _insights_site(harness)
+    data = Path(harness.env["DATA_DIR"])
+    write_tsv(data / "bottles.tsv", BOTTLES_HEADER, INSIGHTS_BOTTLES)
+    (harness.fixtures / "bottles.tsv.nofile").touch()
+
+    result = harness.run("fetch_docker.sh")
+
+    assert result.returncode == 0, _output(result)
+    assert not (data / "bottles.tsv").exists()
+    assert not (site / "insights.json").exists()
+    _assert_site_files(site)
+
+
+@pytest.mark.parametrize("failure", ["script-fails", "missing-column"])
+def test_insights_failed_build_warns_and_removes_the_file(harness, failure):
+    _insights_site(harness)
+    if failure == "script-fails":
+        (harness.app / "scripts" / "insights_data.py").write_text(
+            "import sys\nprint('{\"sch')\nsys.exit(1)\n"
+        )
+    else:
+        write_tsv(
+            harness.fixtures / "bottles.tsv",
+            [c for c in BOTTLES_HEADER if c != "PurchaseDate"],
+            INSIGHTS_BOTTLES,
+        )
+
+    result = harness.run("fetch_docker.sh")
+
+    _assert_no_insights_but_plan_published(harness, result)
+    assert INSIGHTS_BUILD_WARNING in result.stdout
+    assert _status(harness)["warnings"] == [INSIGHTS_BUILD_WARNING]

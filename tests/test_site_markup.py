@@ -8,7 +8,7 @@ import pytest
 
 from tests.js_harness import SITE, page_scripts
 
-PAGES = ("index.html", "plan.html", "due.html", "picklist.html")
+PAGES = ("index.html", "plan.html", "due.html", "picklist.html", "insights.html")
 CURRENT = ' aria-current="page"'
 STYLE = (SITE / "style.css").read_text(encoding="utf-8")
 COLORS = dict(re.findall(r"(--[\w-]+):\s*(#[0-9a-f]{6});", STYLE))
@@ -60,22 +60,26 @@ def test_the_header_has_the_logo_the_name_and_the_two_lines():
         ("plan.html", ["Plan"]),
         ("picklist.html", ["Pick List"]),
         ("due.html", []),
+        ("insights.html", ["Insights"]),
     ],
 )
-def test_the_navigation_has_three_links_and_marks_the_current_page(page, current):
+def test_the_navigation_has_four_links_and_marks_the_current_page(page, current):
     links = re.findall(r'<a href="([^"]+)"([^>]*)>([^<]+)</a>', _part(page, "nav"))
 
     assert [(href, text) for href, _, text in links] == [
         ("index.html", "Home"),
         ("plan.html", "Plan"),
         ("picklist.html", "Pick List"),
+        ("insights.html", "Insights"),
     ]
     assert [text for _, attrs, text in links if attrs == CURRENT] == current
 
 
-@pytest.mark.parametrize("page", (*PAGES, "status.html"))
-def test_no_page_links_to_insights_yet(page):
-    assert "insights" not in _page(page).lower()
+def test_the_status_page_has_no_tab_bar_and_no_link_to_insights():
+    page = _page("status.html")
+
+    assert "<nav" not in page
+    assert "insights.html" not in page
 
 
 def test_only_home_has_the_tiles_and_a_link_to_the_plan():
@@ -158,7 +162,9 @@ def test_the_gray_of_small_text_is_readable_on_each_surface(surface):
     assert _contrast(COLORS["--muted"], COLORS[surface]) >= 4.5
 
 
-@pytest.mark.parametrize("name", ["style.css", "picklist.css", "status.css"])
+@pytest.mark.parametrize(
+    "name", ["style.css", "picklist.css", "status.css", "insights.css"]
+)
 def test_each_text_color_is_readable(name):
     checked = 0
     for selector, rule in _rules((SITE / name).read_text(encoding="utf-8")):
@@ -289,6 +295,7 @@ def _hidden_elements(page: str) -> list[tuple[str, dict, list[dict]]]:
         ("plan.html", {"updated-old", "filters", "changes"}),
         ("due.html", {"updated-old"}),
         ("picklist.html", {"updated-old", "ranges"}),
+        ("insights.html", {"updated-old"}),
         (
             "status.html",
             {

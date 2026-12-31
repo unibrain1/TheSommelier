@@ -77,6 +77,9 @@ external services and publishes a static web page.
   `status.html`.
 - `cellar.json` is public. It holds wine names, counts, years and plan weeks.
   A location, value, price or setting in it is a finding.
+- `insights.json` is public. It holds counts, the total estimated value,
+  and the names of grapes, regions and producers. A wine name, location,
+  bin, price or store in it is a finding.
 - A URL built from JSON data needs a scheme check (`javascript:`).
 - A script or stylesheet from a third-party host has a pinned version.
 

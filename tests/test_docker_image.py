@@ -240,6 +240,39 @@ def test_site_serves_every_page_script(running):
         assert "javascript" in headers.stdout, headers.stdout
 
 
+@pytest.mark.parametrize(
+    ("path", "content_type"),
+    [
+        ("insights.html", "text/html"),
+        ("insights.js", "javascript"),
+        ("insights.css", "text/css"),
+    ],
+)
+def test_site_serves_the_insights_page_files(running, path, content_type):
+    name, _ = running
+
+    reply = _exec(
+        name, "curl", "-s", "-o", "/dev/null", "-w", "%{http_code} %{content_type}",
+        f"http://127.0.0.1:8080/{path}",
+    )  # fmt: skip
+
+    assert reply.returncode == 0
+    status, _, served = reply.stdout.partition(" ")
+    assert status == "200", path
+    # A browser ignores a stylesheet or a script of another type under nosniff.
+    assert content_type in served, served
+
+
+def test_site_serves_insights_json_from_the_volume(running):
+    name, _ = running
+    _exec(name, "bash", "-c", "echo '{\"seeded\": 1}' > /data/site/insights.json")
+
+    reply = _exec(name, "curl", "-sf", "http://127.0.0.1:8080/insights.json")
+
+    assert reply.returncode == 0
+    assert reply.stdout.strip() == '{"seeded": 1}'
+
+
 def test_site_serves_the_dev_version_of_a_local_build(running):
     name, _ = running
 
