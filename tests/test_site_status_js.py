@@ -1,20 +1,17 @@
-"""Behavior tests of the inline script in site/status.html.
+"""Behavior tests of the scripts of site/status.html.
 
-Each test runs the script in node, in a vm context with a fake `document`, `fetch`,
+Each test runs common.js and the inline script in node, in a vm context with a fake `document`, `fetch`,
 `setInterval`, `Date.now` and `console`. A scenario settles the fetches and moves the
 clock, then reads what the page shows.
 """
 
 import json
-import re
-import shutil
 import subprocess
 from datetime import datetime
-from pathlib import Path
 
 import pytest
 
-STATUS = Path(__file__).resolve().parent.parent / "site" / "status.html"
+from tests.js_harness import node, page_scripts
 
 NOW_ISO = "2026-06-10T12:00:00+00:00"
 NOW = int(datetime.fromisoformat(NOW_ISO).timestamp() * 1000)
@@ -107,17 +104,9 @@ const page = {
 
 def _run(scenario: str):
     """Run a scenario against the page script and return the value that it returns."""
-    node = shutil.which("node")
-    if node is None:
-        pytest.fail("node is not on PATH. Install Node.js to test site/status.html.")
-    blocks = re.findall(
-        r"<script[^>]*>(.*?)</script[^>]*>",
-        STATUS.read_text(encoding="utf-8"),
-        re.S | re.I,
-    )
-    assert len(blocks) == 1, f"expected one inline <script> in {STATUS}"
+    script = "\n".join(page_scripts("status.html"))
     proc = subprocess.run(
-        [node, "-e", HARNESS, "--", blocks[0], scenario, str(NOW)],
+        [node(), "-e", HARNESS, "--", script, scenario, str(NOW)],
         capture_output=True,
         text=True,
         timeout=30,

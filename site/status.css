@@ -1,16 +1,10 @@
 /* Status page — the result of the last pipeline run. Loaded after style.css. */
 
-/* style.css --muted is below the WCAG 4.5:1 contrast for small text. This darker
-   color gives 4.66:1 on --surface-alt and 5.49:1 on --surface. */
-.status-page { --status-muted: #6b6962; }
-
 /* A class rule with display must not show an element that has the hidden attribute. */
 .status-page [hidden] { display: none !important; }
 
-.status-main {
-  padding: 32px 48px 0;
-  max-width: 1100px;
-}
+/* style.css makes main a flex column, and this page needs a plain block. */
+.status-main { display: block; }
 
 .back-link {
   display: inline-block;
@@ -23,7 +17,7 @@
 .back-link:hover { text-decoration: underline; }
 
 .status-message {
-  color: var(--status-muted);
+  color: var(--muted);
   font-family: 'Playfair Display', serif;
   font-size: 1.05rem;
   font-style: italic;
@@ -54,14 +48,14 @@
   font-weight: 600;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: var(--status-muted);
+  color: var(--muted);
   align-self: center;
 }
 
 .run-age {
   margin-left: 8px;
   font-size: 13px;
-  color: var(--status-muted);
+  color: var(--muted);
 }
 
 .run-old {
@@ -86,7 +80,7 @@
   font-weight: 600;
   letter-spacing: 1px;
   text-transform: uppercase;
-  color: var(--status-muted);
+  color: var(--muted);
   padding: 10px 12px;
   border-bottom: 2px solid var(--border);
   white-space: nowrap;
@@ -99,7 +93,7 @@
 }
 
 .feature-name { font-weight: 600; white-space: nowrap; }
-.feature-reason { color: var(--status-muted); }
+.feature-reason { color: var(--muted); }
 
 /* Result badges. The page picks the class from a fixed map of result values. */
 .status-badge {
@@ -116,7 +110,7 @@
 .status-ok { background: #e9f3db; color: #3b4f1e; }
 .status-warning { background: #fbefd5; color: #7a5a12; }
 .status-failed { background: var(--urgent-bg); color: #8f2421; }
-.status-muted { background: var(--surface-alt); color: var(--status-muted); }
+.status-muted { background: var(--surface-alt); color: var(--muted); }
 
 /* Warning lists */
 .warning-list {
@@ -128,18 +122,13 @@
 .feature-table .warning-list { font-size: 13px; }
 
 .status-empty {
-  color: var(--status-muted);
+  color: var(--muted);
   font-style: italic;
   font-size: 14px;
 }
 
 @media (max-width: 640px) {
-  .status-main { padding: 24px 16px 0; }
   .feature-table { font-size: 13px; }
   .feature-table thead th,
   .feature-table tbody td { padding: 6px 8px; }
-}
-
-@media (min-width: 641px) and (max-width: 1024px) {
-  .status-main { padding: 28px 28px 0; }
 }

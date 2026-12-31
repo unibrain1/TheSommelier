@@ -93,9 +93,10 @@ done <<< "${SETTINGS_ERR}"
 DATA_DIR=$(python3 scripts/settings.py get data_dir)
 SITE_DIR=$(python3 scripts/settings.py get site_dir)
 mkdir -p "${DATA_DIR}" "${SITE_DIR}"
-# A run that was killed in publish_ha_json, run_status.py or generate_digest.py
-# leaves a temporary file here.
+# A run that was killed in the cellar.json step, publish_ha_json, run_status.py
+# or generate_digest.py leaves a temporary file here.
 rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.* \
+  "${SITE_DIR}"/.cellar.json.* \
   "${SITE_DIR}/digest.json.tmp" "${SITE_DIR}/digest.html.tmp"
 
 # --- FETCH (scripted) ---
@@ -315,6 +316,17 @@ if [[ ${MENU_ON} -eq 1 ]]; then
   cp "${DATA_DIR}/pairing_suggestions.json" "${SITE_DIR}/pairing_suggestions.json"
 fi
 cp "${DATA_DIR}/report.json" "${SITE_DIR}/report.json"
+# Without cellar.json, a page shows a dash or says that the data is not available.
+# An old file would show wrong counts next to the new plan, so a failure removes it.
+CELLAR_TMP=$(mktemp "${SITE_DIR}/.cellar.json.XXXXXX")
+if python3 scripts/page_data.py "${DATA_DIR}/inventory.json" "${DATA_DIR}/plan.json" > "${CELLAR_TMP}"; then
+  # mktemp creates mode 0600, and the web server user must read the file.
+  chmod 644 "${CELLAR_TMP}"
+  mv -f "${CELLAR_TMP}" "${SITE_DIR}/cellar.json"
+else
+  rm -f "${CELLAR_TMP}" "${SITE_DIR}/cellar.json"
+  warn "Cellar page data failed — removed cellar.json"
+fi
 
 # --- HOME ASSISTANT JSON (Home Assistant pulls it with a REST sensor) ---
 # A script that fails must not leave an empty or partial file at the public URL.
