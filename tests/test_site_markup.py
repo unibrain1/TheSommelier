@@ -103,7 +103,7 @@ def test_each_local_link_and_file_exists(page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_a_page_has_no_inline_script(page):
-    tags = re.findall(r"<script[^>]*>[^<]*", _page(page))
+    tags = re.findall(r"<script[^>]*>[^<]*", _page(page), flags=re.IGNORECASE)
 
     assert tags == [
         '<script src="common.js">',

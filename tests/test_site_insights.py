@@ -1264,7 +1264,7 @@ def test_the_csp_allows_each_url_of_the_page():
     assert ("style-src", "insights.css") in urls
     csp = _csp()
     assert [(d, u) for d, u in urls if not _allowed(csp, d, u)] == []
-    assert any("fonts.googleapis.com" in url for _, url in urls)
+    assert any(urlsplit(url).hostname == "fonts.googleapis.com" for _, url in urls)
     # The Google Fonts stylesheet loads its font files from this host.
     assert _allowed(csp, "font-src", "https://fonts.gstatic.com/s/font.woff2")
     # The page writes style attributes.
