@@ -9,8 +9,12 @@ Symbols exported:
   urgency_score     — bottle urgency priority (0 = most urgent)
   call_claude       — invoke Claude CLI with a prompt
   extract_json      — extract JSON object from LLM text response
+  read_export       — strict reader of a CellarTracker TSV export
+  Row               — one row of an export
+  MissingColumnError, MalformedRowError — the errors of read_export
 """
 
+import csv
 import json
 import os
 import re
@@ -18,6 +22,7 @@ import subprocess
 import sys
 import time
 from datetime import date
+from pathlib import Path
 
 import settings
 
@@ -45,6 +50,50 @@ TYPE_TO_BADGE: dict[str, str] = {
     "White - Sweet/Dessert": "white",
     "Red - Sweet/Dessert": "red",
 }
+
+# ---------------------------------------------------------------------------
+# CellarTracker exports
+# ---------------------------------------------------------------------------
+
+Row = dict[str, str | None]
+
+
+class MissingColumnError(ValueError):
+    """An export does not have a column that the caller needs."""
+
+
+class MalformedRowError(ValueError):
+    """A row does not have one cell for each column of the header."""
+
+
+def read_export(path: str | Path, columns: tuple[str, ...]) -> list[Row]:
+    """Return the rows of a CellarTracker export. A zero-byte file has none.
+
+    Raises MissingColumnError when the header does not have all the columns, and
+    MalformedRowError when a row does not have one cell for each column.
+    """
+    with open(path, encoding="latin-1", newline="") as f:
+        # A quote is part of a name. As a CSV quote, it could join rows and columns.
+        reader = csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
+        if reader.fieldnames is None:
+            return []
+        missing = [c for c in columns if c not in reader.fieldnames]
+        if missing:
+            raise MissingColumnError(
+                f"{Path(path).name} has no column: {', '.join(missing)}"
+            )
+        rows = list(reader)
+    # A tab or a line break in a cell moves text to another column, and a public
+    # file could then hold a location, a wine name or a note. A long row has a
+    # None key, and a short row has a None value.
+    bad = sum(None in row or None in row.values() for row in rows)
+    if bad:
+        raise MalformedRowError(
+            f"{Path(path).name} has rows with a wrong number of cells."
+            f" Number of rows: {bad}"
+        )
+    return rows
+
 
 # ---------------------------------------------------------------------------
 # Tasting notes

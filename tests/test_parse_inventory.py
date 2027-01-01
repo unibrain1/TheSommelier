@@ -9,10 +9,14 @@ Tests cover:
 - TotalValuation when all Valuations are missing
 - Pro scores are None when absent from the TSV
 - PurchaseDate preserved as a string
+- A quote at the start of a cell joins no cells or rows
+- The script stops on a row or header that it cannot read, and prints no cell
 
 The conftest.py at project root adds scripts/ to sys.path.
 """
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -449,3 +453,67 @@ class TestDateRelativeFixture:
     def test_fixture_has_mixed_types(self, tmp_path):
         wines = parse_inventory(build_inventory_tsv(tmp_path / "inv.tsv"))
         assert {w["Type"] for w in wines} == {"Red", "White", "Sparkling", "Rosé"}
+
+
+# ---------------------------------------------------------------------------
+# TestStrictReader
+# ---------------------------------------------------------------------------
+
+SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "parse_inventory.py"
+
+
+class TestStrictReader:
+    """A bad cell must not move a bottle location into a public field."""
+
+    def test_quote_at_start_of_wine_joins_no_cells_or_rows(self, tmp_path):
+        # As CSV quotes, these two would make one full row, with the location
+        # of the first bottle inside the wine name.
+        rows = [
+            _minimal_row(
+                {"iWine": "1", "Wine": '"Old Block Red', "Location": "Rack One"}
+            ),
+            _minimal_row({"iWine": "2", "Wine": 'Second Red"', "Location": "Rack Two"}),
+        ]
+
+        wines = parse_inventory(_write_tsv(tmp_path, ALL_FIELDS, rows))
+
+        assert [(w["Wine"], w["Location"]) for w in wines] == [
+            ('"Old Block Red', "Rack One"),
+            ('Second Red"', "Rack Two"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("change", "message"),
+        [
+            pytest.param(
+                lambda header, row: (header, row + "\tZZEXTRA"),
+                "has rows with a wrong number of cells. Number of rows: 1",
+                id="long-row",
+            ),
+            pytest.param(
+                lambda header, row: (header, row.rsplit("\t", 4)[0]),
+                "has rows with a wrong number of cells. Number of rows: 1",
+                id="short-row",
+            ),
+            pytest.param(
+                lambda header, row: (header.replace("iWine", "WineId"), row),
+                "has no column: iWine",
+                id="missing-column",
+            ),
+        ],
+    )
+    def test_script_unreadable_export_exits_1_with_no_cell_value(
+        self, tmp_path, change, message
+    ):
+        row = _minimal_row({"Wine": "ZZWINE", "Location": "ZZLOC", "Bin": "ZZBIN"})
+        tsv = _write_tsv(tmp_path, ALL_FIELDS, [row])
+        header, line = tsv.read_text(encoding="latin-1").splitlines()
+        tsv.write_text("\n".join(change(header, line)) + "\n", encoding="latin-1")
+
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(tsv)], capture_output=True, text=True
+        )
+
+        assert result.returncode == 1, result.stderr
+        assert result.stdout == ""
+        assert result.stderr == f"ERROR: {tsv.name} {message}\n"

@@ -15,6 +15,8 @@ The site serves the files at these URLs:
 - `https://<site host>/thisweek.json`: the wine for the current week.
 - `https://<site host>/today.json`: the meal and the pairing for today. The `meal` field is `null` when no meal is planned or when the menu feature is off.
 
+The files hold no bottle location or bin, so a sensor that reads `location` gets no value. `suggested_bottle` also has no location. After an upgrade, an old file can hold the location until the first complete sync replaces it.
+
 Add this to `configuration.yaml` in Home Assistant. Replace `<site host>` with the host name of your site. Without a reverse proxy, the site is `http://<docker host>:8080`.
 
 ```yaml
@@ -29,7 +31,6 @@ rest:
           - badge
           - date
           - note
-          - location
           - window
   - resource: https://<site host>/today.json
     scan_interval: 1800

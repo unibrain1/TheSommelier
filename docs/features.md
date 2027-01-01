@@ -98,6 +98,8 @@ The site has no login. The pages read `cellar.json`, so each visitor can read th
 
 The Insights page reads `insights.json`, which each visitor can also read. It holds counts, the total estimated value, and the names of grapes, regions and producers. It holds no wine name, location, bin, price or store.
 
+No public file holds a bottle location or bin. The sync removes the location from the public `plan.json` and `pairing_suggestions.json`. It makes `thisweek.json` and `today.json` from these copies. Only the [digest email](#morning-digest-email) shows the location. The digest files are in the data folder, and the site does not serve them. After an upgrade, an old file can hold the location until the first complete sync replaces it.
+
 ## Optional features
 
 Each section below tells what a feature does and how to turn it on. The flag rules and the secret rule are in [Configuration](configuration.md). Its [table](configuration.md#environment-variables) lists the keys that you set, with the default and the kind. To run the container from day to day, see [Operations](operations.md).

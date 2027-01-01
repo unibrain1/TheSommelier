@@ -244,9 +244,9 @@ class TestGeneratePlanPaths:
 # --- generate_digest ------------------------------------------------------
 
 
-def _digest_inputs(site: Path):
-    (site / "plan.json").write_text(json.dumps({"allWeeks": []}), encoding="utf-8")
-    (site / "pairing_suggestions.json").write_text(
+def _digest_inputs(data: Path):
+    (data / "plan.json").write_text(json.dumps({"allWeeks": []}), encoding="utf-8")
+    (data / "pairing_suggestions.json").write_text(
         json.dumps({"suggestions": []}), encoding="utf-8"
     )
 
@@ -260,31 +260,31 @@ class TestGenerateDigestPaths:
         )
         generate_digest.main()
 
-    def test_main_writes_digest_files_to_site_dir(self, dirs, monkeypatch):
-        _digest_inputs(dirs.site)
+    def test_main_writes_digest_files_to_data_dir(self, dirs, monkeypatch):
+        _digest_inputs(dirs.data)
         self._run_main(monkeypatch)
-        assert json.loads((dirs.site / "digest.json").read_text(encoding="utf-8"))[
+        assert json.loads((dirs.data / "digest.json").read_text(encoding="utf-8"))[
             "date"
         ]
         assert (
-            "<html" in (dirs.site / "digest.html").read_text(encoding="utf-8").lower()
+            "<html" in (dirs.data / "digest.html").read_text(encoding="utf-8").lower()
         )
         assert list(dirs.cwd.iterdir()) == []
-        assert not (dirs.data / "digest.json").exists()
+        assert list(dirs.site.iterdir()) == []
 
     def test_main_without_menu_still_writes_files_and_exits_2(self, dirs, monkeypatch):
-        _digest_inputs(dirs.site)
+        _digest_inputs(dirs.data)
         with pytest.raises(SystemExit) as exc:
             self._run_main(monkeypatch, force=False)
         assert exc.value.code == 2
-        assert (dirs.site / "digest.json").exists()
-        assert (dirs.site / "digest.html").exists()
+        assert (dirs.data / "digest.json").exists()
+        assert (dirs.data / "digest.html").exists()
 
     def test_main_missing_plan_names_the_real_path(self, dirs, monkeypatch, capsys):
         with pytest.raises(SystemExit) as exc:
             self._run_main(monkeypatch)
         assert exc.value.code == 1
-        assert str(dirs.site / "plan.json") in capsys.readouterr().err
+        assert str(dirs.data / "plan.json") in capsys.readouterr().err
 
     def test_logo_comes_from_code_folder_when_site_dir_has_none(
         self, dirs, monkeypatch
@@ -292,9 +292,9 @@ class TestGenerateDigestPaths:
         logo = REPO / "site" / "logo.png"
         assert logo.exists()
         assert not (dirs.site / "logo.png").exists()
-        _digest_inputs(dirs.site)
+        _digest_inputs(dirs.data)
         self._run_main(monkeypatch)
-        html_text = (dirs.site / "digest.html").read_text(encoding="utf-8")
+        html_text = (dirs.data / "digest.html").read_text(encoding="utf-8")
         encoded = base64.b64encode(logo.read_bytes()).decode("ascii")
         assert f"data:image/png;base64,{encoded}" in html_text
 

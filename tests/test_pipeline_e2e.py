@@ -26,6 +26,7 @@ import pytest
 from pairing import suggest_pairings
 
 from tests.helpers import (
+    ALL_FIELDS,
     BOTTLES_HEADER,
     CONSUMED_HEADER,
     FOODTAGS_HEADER,
@@ -36,6 +37,7 @@ from tests.helpers import (
     build_ics,
     build_inventory_tsv,
     ha_rest_sensors,
+    inventory_rows,
     write_tsv,
 )
 from tests.test_suggest_pairings import _inventory_wine, _monday_str, _plan_week
@@ -943,10 +945,10 @@ def test_fetch_sh_with_menu_on_prints_pairing_summary(harness):
     assert "Pairing: menu feature is off" not in result.stdout
 
 
-def _write_digest(site: Path, html: str = "<html>digest</html>") -> None:
+def _write_digest(data: Path, html: str = "<html>digest</html>") -> None:
     """Write the digest files that send_digest.py --force sends."""
-    (site / "digest.html").write_text(html, encoding="utf-8")
-    (site / "digest.json").write_text(
+    (data / "digest.html").write_text(html, encoding="utf-8")
+    (data / "digest.json").write_text(
         json.dumps({"date": "2000-01-01", "has_content": True, "wine": None}),
         encoding="utf-8",
     )
@@ -960,9 +962,9 @@ _SMTP_DOTENV = (
 
 
 def test_send_digest_sh_stale_digest_sends_fail_ping(harness):
-    site = Path(harness.env["SITE_DIR"])
-    site.mkdir(parents=True)
-    _write_digest(site)
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    _write_digest(data)
     (harness.app / ".env").write_text(_SMTP_DOTENV)
 
     result = harness.run("send_digest.sh", extra=_enable_healthcheck(harness))
@@ -1008,19 +1010,17 @@ def _digest_not_sent_case(harness: Harness, case: str) -> None:
         return
     import send_digest
 
-    site = Path(harness.env["SITE_DIR"])
-    site.mkdir(parents=True)
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
     today = send_digest._today_local()
     has_content = case == "already_sent"
-    (site / "digest.html").write_text("<html>digest</html>", encoding="utf-8")
-    (site / "digest.json").write_text(
+    (data / "digest.html").write_text("<html>digest</html>", encoding="utf-8")
+    (data / "digest.json").write_text(
         json.dumps({"date": today, "has_content": has_content, "wine": None}),
         encoding="utf-8",
     )
     (harness.app / ".env").write_text(_SMTP_DOTENV)
     if case == "already_sent":
-        # SITE_DIR is inside DATA_DIR, so the folder exists.
-        data = Path(harness.env["DATA_DIR"])
         (data / "digest_last_sent.txt").write_text(today, encoding="utf-8")
 
 
@@ -1213,12 +1213,12 @@ def test_send_digest_sh_dry_run_without_op(harness):
     assert "smtp-pw-canary" not in result.stdout + result.stderr
 
 
-def test_send_digest_sh_with_dotenv_reads_site_folder_of_the_app(harness):
+def test_send_digest_sh_with_dotenv_reads_data_folder_of_the_app(harness):
     """With a .env and no DATA_DIR or SITE_DIR, the folders are <app>/data and <app>/site."""
-    site = harness.app / "site"
-    site.mkdir()
+    data = harness.app / "data"
+    data.mkdir()
     html = "<html>" + "x" * 94 + "</html>"
-    _write_digest(site, html)
+    _write_digest(data, html)
     (harness.app / ".env").write_text(_SMTP_DOTENV)
 
     result = harness.run(
@@ -1232,21 +1232,21 @@ def test_send_digest_sh_with_dotenv_reads_site_folder_of_the_app(harness):
     assert f"Body: {len(html)} bytes HTML" in result.stdout
     assert "smtp-pw-canary" not in result.stdout + result.stderr
 
-    # Without the file in <app>/site, the same call fails and names the path.
-    (site / "digest.json").unlink()
+    # Without the file in <app>/data, the same call fails and names the path.
+    (data / "digest.json").unlink()
     missing = harness.run(
         "send_digest.sh",
         args=("--dry-run", "--force"),
         drop=("DATA_DIR", "SITE_DIR"),
     )
     assert missing.returncode == 1, _output(missing)
-    assert str(site / "digest.json") in missing.stderr
+    assert str(data / "digest.json") in missing.stderr
 
 
 def test_send_digest_sh_does_not_override_env_with_dotenv(harness):
-    site = Path(harness.env["SITE_DIR"])
-    site.mkdir(parents=True)
-    _write_digest(site)
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    _write_digest(data)
     (harness.app / ".env").write_text(
         "SMTP_USERNAME='fromfile@example.com'\n"
         "SMTP_PASSWORD='fromfile-pw'\n"
@@ -1274,9 +1274,9 @@ def test_send_digest_sh_reads_dotenv_when_one_smtp_secret_is_missing(harness, mi
     """One of the two secrets in the shell does not skip .env, as in fetch.sh."""
     # Only the SMTP_PASSWORD case fails with the old rule, which checked only
     # SMTP_USERNAME.
-    site = Path(harness.env["SITE_DIR"])
-    site.mkdir(parents=True)
-    _write_digest(site)
+    data = Path(harness.env["DATA_DIR"])
+    data.mkdir(parents=True)
+    _write_digest(data)
     (harness.app / ".env").write_text(
         "SMTP_USERNAME='fromfile@example.com'\n"
         "SMTP_PASSWORD='smtp-pw-canary'\n"
@@ -1311,11 +1311,11 @@ def test_send_digest_sh_checks_each_container_marker():
         assert f"! -f {marker}" in script, marker
 
 
-def test_send_digest_sh_without_dotenv_uses_repo_site_folder(harness):
+def test_send_digest_sh_without_dotenv_uses_repo_data_folder(harness):
     """On the host, fetch.sh writes to the repo folders with or without .env."""
-    site = harness.app / "site"
-    site.mkdir(exist_ok=True)
-    _write_digest(site)
+    data = harness.app / "data"
+    data.mkdir(exist_ok=True)
+    _write_digest(data)
     assert not (harness.app / ".env").exists()
 
     result = harness.run(
@@ -2000,9 +2000,12 @@ def test_ha_files_are_readable_by_the_web_server(harness):
         assert (site / name).stat().st_mode & 0o777 == 0o644
 
 
-def test_leftover_ha_temp_files_are_removed_at_start(harness):
+def test_leftover_temp_files_are_removed_at_start(harness):
+    data = Path(harness.env["DATA_DIR"])
     site = Path(harness.env["SITE_DIR"])
     site.mkdir(parents=True)
+    (site / ".plan.json.Op9asd").write_text('{"all')
+    (site / ".pairing_suggestions.json.Fg2hjk").write_text('{"sug')
     (site / ".thisweek.json.AbC123").write_text('{"na')
     (site / ".today.json.XyZ789").write_text("")
     (site / ".status.json.Qw3rty").write_text('{"sch')
@@ -2011,14 +2014,169 @@ def test_leftover_ha_temp_files_are_removed_at_start(harness):
     # The real digest step writes and renames its own temp files. A stub that
     # writes nothing leaves only the startup rm -f to remove these.
     (harness.app / "scripts" / "generate_digest.py").write_text("raise SystemExit(2)\n")
-    (site / "digest.json.tmp").write_text('{"da')
-    (site / "digest.html.tmp").write_text("<ht")
+    (data / "digest.json.tmp").write_text('{"da')
+    (data / "digest.html.tmp").write_text("<ht")
 
     result = harness.run("fetch_docker.sh")
 
     assert result.returncode == 0, _output(result)
     assert not list(site.glob(".*.json.*"))
-    assert not list(site.glob("digest.*.tmp"))
+    assert not list(data.glob("digest.*.tmp"))
+
+
+# --- No bottle location in the public files ---------------------------------
+
+# The prefixes of every Location and Bin value of the canary inventory.
+LOCATION_CANARIES = ("ZZLOC", "ZZBIN")
+
+
+def _write_canary_inventory(path: Path) -> None:
+    """Write the fixture inventory with a unique location and bin in each row."""
+    rows = [
+        {**row, "Location": f"ZZLOC{i}-{n}", "Bin": f"ZZBIN{i}-{n}"}
+        for i, row in enumerate(inventory_rows())
+        for n in range(BOTTLE_COPIES)
+    ]
+    write_tsv(path, ALL_FIELDS, rows)
+
+
+def _keys(value: object) -> set[str]:
+    """Return each object key of a JSON value, at any depth."""
+    if isinstance(value, dict):
+        return set(value).union(*(_keys(v) for v in value.values()))
+    if isinstance(value, list):
+        return set().union(*(_keys(v) for v in value))
+    return set()
+
+
+def test_no_public_file_holds_a_bottle_location(harness):
+    """The site has no login, so no file in the site folder has a location."""
+    _write_canary_inventory(harness.fixtures / "inventory.tsv")
+    # Steak and fish in one meal: no one wine is a full match, so the pairing
+    # step suggests another bottle, which has a location of its own.
+    (harness.fixtures / "menu.ics").write_text(
+        build_ics(
+            meal_today="Ribeye Steak and Grilled Fish",
+            description_today="Ribeye steak, grilled fish",
+        ),
+        encoding="utf-8",
+    )
+    data = Path(harness.env["DATA_DIR"])
+    site = Path(harness.env["SITE_DIR"])
+
+    result = harness.run(
+        "fetch_docker.sh",
+        extra={
+            "HA_ENABLED": "true",
+            "SMTP_USERNAME": "sender@example.test",
+            "SMTP_PASSWORD": "smtp-pw-canary",
+            "DIGEST_RECIPIENTS": "a@example.test",
+        },
+    )
+
+    assert result.returncode == 0, _output(result)
+    for name in (
+        "plan.json",
+        "pairing_suggestions.json",
+        "thisweek.json",
+        "today.json",
+    ):
+        assert (site / name).is_file(), name
+        # mktemp makes mode 0600, and a published file must be 0644.
+        assert (site / name).stat().st_mode & 0o777 == 0o644, name
+    for path in (p for p in site.rglob("*") if p.is_file()):
+        content = path.read_bytes()
+        for canary in LOCATION_CANARIES:
+            assert canary.encode() not in content, f"{canary} is in {path.name}"
+        if path.suffix == ".json":
+            assert "location" not in _keys(json.loads(content)), path.name
+
+    # The digest email still shows where the two bottles are.
+    digest = json.loads((data / "digest.json").read_text())
+    planned = digest["wine"]["location"]
+    suggested = [
+        p["suggested_bottle"]["location"]
+        for p in digest["pairings"]
+        if p.get("suggested_bottle")
+    ]
+    assert suggested, "the meal gave no suggested bottle"
+    html = (data / "digest.html").read_text(encoding="utf-8")
+    for location in (planned, suggested[0]):
+        assert "ZZLOC" in location and "ZZBIN" in location
+        assert location in html
+
+
+@pytest.mark.parametrize("failure", ["settings", "fetch"])
+def test_old_public_digest_is_removed_when_the_sync_fails(harness, failure):
+    """An earlier version wrote the digest, with locations, to the site folder."""
+    site = Path(harness.env["SITE_DIR"])
+    site.mkdir(parents=True)
+    names = ("digest.json", "digest.html", "digest.json.tmp", "digest.html.tmp")
+    for name in names:
+        (site / name).write_text("ZZLOC")
+    if failure == "fetch":
+        (harness.fixtures / "inventory.tsv").unlink()
+
+    result = harness.run(
+        "fetch_docker.sh", drop=("USERNAME",) if failure == "settings" else ()
+    )
+
+    assert result.returncode != 0, _output(result)
+    if failure == "settings":
+        assert "ERROR: Settings check failed" in result.stderr, _output(result)
+    else:
+        assert any("Table=Inventory" in u for u in harness.curl_urls())
+    assert [name for name in names if (site / name).exists()] == []
+
+
+def test_cut_off_public_copy_does_not_exit_0(tmp_path):
+    """A full disk can take only part of a write. That must not look like success."""
+    source = tmp_path / "plan.json"
+    source.write_text(json.dumps([{"name": "x" * 100}] * 500), encoding="utf-8")
+    out = tmp_path / "public.json"
+    # The file size limit stands in for a full disk. The image sets PYTHONUNBUFFERED.
+    result = subprocess.run(
+        [
+            "bash",
+            "-c",
+            'ulimit -f 8; exec "$1" "$2" "$3" > "$4"',
+            "bash",
+            sys.executable,
+            str(REPO / "scripts" / "public_json.py"),
+            str(source),
+            str(out),
+        ],
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode != 0
+    assert "Cannot make a public copy of plan.json" in result.stderr
+
+
+@pytest.mark.parametrize("failing", ["plan.json", "pairing_suggestions.json"])
+def test_failed_public_copy_stops_the_run_and_keeps_the_old_plan(harness, failing):
+    first = harness.run("fetch_docker.sh")
+    assert first.returncode == 0, _output(first)
+    site = Path(harness.env["SITE_DIR"])
+    plan = site / "plan.json"
+    content, mtime = plan.read_bytes(), plan.stat().st_mtime_ns
+    script = harness.app / "scripts" / "public_json.py"
+    # The real script still runs for the other file.
+    script.write_text(
+        f"import sys\nif sys.argv[1].endswith({failing!r}):\n"
+        "    print('{\"allW')\n    sys.exit(1)\n" + script.read_text()
+    )
+
+    second = harness.run("fetch_docker.sh")
+
+    assert second.returncode == 1, _output(second)
+    assert "ERROR: Publish failed" in second.stderr, _output(second)
+    assert plan.read_bytes() == content
+    assert plan.stat().st_mtime_ns == mtime
+    assert list(site.glob(".plan.json.*")) == []
+    assert list(site.glob(".pairing_suggestions.json.*")) == []
 
 
 # --- cellar.json ------------------------------------------------------------
@@ -2185,7 +2343,7 @@ def test_pipeline_menu_off_with_ha_makes_today_with_no_meal(harness):
 
 
 def test_pipeline_menu_off_digest_is_nothing_to_send(harness):
-    site = Path(harness.env["SITE_DIR"])
+    data = Path(harness.env["DATA_DIR"])
     digest_env = {
         "SMTP_USERNAME": "sender@example.test",
         "SMTP_PASSWORD": "smtp-pw-canary",
@@ -2197,11 +2355,11 @@ def test_pipeline_menu_off_digest_is_nothing_to_send(harness):
     assert result.returncode == 0, _output(result)
     assert "Digest: nothing to send" in result.stdout
     assert "Digest generation failed" not in result.stdout
-    assert (site / "digest.json").is_file()
-    assert (site / "digest.html").is_file()
+    assert (data / "digest.json").is_file()
+    assert (data / "digest.html").is_file()
     import send_digest
 
-    digest = json.loads((site / "digest.json").read_text())
+    digest = json.loads((data / "digest.json").read_text())
     assert digest["date"] == send_digest._today_local()
     assert _status_feature(_status(harness), "digest")["result"] == "ok"
 

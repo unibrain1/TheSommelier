@@ -18,9 +18,9 @@ How the sync builds the plan, how it ranks wines, how it pairs wine with food, a
 8. Compare the plan with your inventory.
 9. If the menu and Claude features are on, ask Claude for the food details of each new meal.
 10. If the menu feature is on, suggest a pairing for each meal.
-11. Publish the plan, the comparison report and the pairings to the site. Then make `cellar.json`, the counts and lists for the pages. If this fails, remove the old `cellar.json`, add a warning and continue. Then make `insights.json` from the bottle export and the inventory. If the bottle export is missing, remove the old `insights.json`. If the build fails, remove it and add a warning. The run continues in both cases.
-12. If Home Assistant is on (`HA_ENABLED`), write `thisweek.json` and `today.json`. If it is off, remove them.
-13. Write the morning digest files.
+11. Publish the plan, the comparison report and the pairings to the site. The public copies of the plan and the pairings hold no bottle location or bin. If the sync cannot make a public copy, the run stops, and the old published file stays. Then make `cellar.json`, the counts and lists for the pages. If this fails, remove the old `cellar.json`, add a warning and continue. Then make `insights.json` from the bottle export and the inventory. If the bottle export is missing, remove the old `insights.json`. If the build fails, remove it and add a warning. The run continues in both cases.
+12. If Home Assistant is on (`HA_ENABLED`), write `thisweek.json` and `today.json` from the public copies. If it is off, remove them.
+13. Write the morning digest files to the data folder. The site does not serve them.
 14. Write `status.json` for the [status page](operations.md#status-page).
 15. If `HEALTHCHECK_URL` is set, ping Healthchecks.io.
 
@@ -71,12 +71,13 @@ The Python scripts in `scripts/`:
 | `generate_notes.py` | Ask Claude for tasting notes. |
 | `compare.py` | Compare the plan with the inventory. |
 | `insights_data.py` | Make `insights.json` for the Cellar Insights page. |
+| `public_json.py` | Make a public copy of a JSON file, with no `location` key. |
 | `enrich_menu.py`, `pairing.py`, `wine_keywords.py` | Pair wine with food. |
 | `thisweek.py`, `today.py` | Make the Home Assistant files. |
 | `generate_digest.py`, `send_digest.py` | Make and send the digest email. |
 | `page_data.py` | Make `cellar.json` for the site pages. |
 | `run_status.py`, `healthcheck.py`, `container_health.py` | Report the run state. |
-| `wine_utils.py` | Shared helpers. |
+| `wine_utils.py` | Shared helpers, for example the strict reader of the CellarTracker exports. |
 
 The site serves the pages from the `site/` folder of the code. The pages have no build step:
 
@@ -91,14 +92,15 @@ The sync writes these files to the site folder:
 
 | File | Content |
 | --- | --- |
-| `plan.json` | The 52-week plan. |
+| `plan.json` | The 52-week plan. It holds no bottle location or bin. |
 | `report.json` | The comparison of the plan and the inventory. |
 | `cellar.json` | The bottles held, the wines due soon and the plan changes of the last 7 days. It is public. |
 | `insights.json` | The data of the Cellar Insights page. It is public. It holds no wine name, location, bin, price or store. |
-| `pairing_suggestions.json` | The pairings, with the menu feature on. |
+| `pairing_suggestions.json` | The pairings, with the menu feature on. It holds no bottle location or bin. |
 | `thisweek.json`, `today.json` | The Home Assistant data, with Home Assistant on. |
 | `status.json` | The result of the last sync. |
-| `digest.json`, `digest.html` | The next digest email. |
+
+The data folder keeps the full `plan.json` and `pairing_suggestions.json`, with the bottle locations. It also keeps `digest.json` and `digest.html`, the next digest email. The site does not serve the data folder.
 
 ## How wines are ranked
 

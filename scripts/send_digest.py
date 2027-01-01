@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Send the morning digest via email (SMTP, Gmail by default).
 
-Reads digest.json and digest.html from the site folder (SITE_DIR), sends via
-SMTP with STARTTLS. Idempotent: tracks last-sent date in the data folder
-(DATA_DIR) to prevent double-sends. SMTP settings come from settings.py.
+Reads digest.json and digest.html from the data folder (DATA_DIR), sends via
+SMTP with STARTTLS. Idempotent: tracks last-sent date in the same folder to
+prevent double-sends. SMTP settings come from settings.py.
 
 Usage: send_digest.py [--dry-run] [--force] [--ping-message-file PATH]
   --dry-run  Print the email subject and recipient list without sending
@@ -168,9 +168,9 @@ def main() -> None:
         print("Digest email not configured — nothing to send")
         return
 
-    site_dir = settings.site_dir()
-    digest_json = site_dir / "digest.json"
-    digest_html = site_dir / "digest.html"
+    data_dir = settings.data_dir()
+    digest_json = data_dir / "digest.json"
+    digest_html = data_dir / "digest.html"
 
     if not digest_json.exists():
         print(

@@ -18,6 +18,8 @@ For any script that produces JSON output, verify:
 - `parse_menu.py` → `data/menu.json` (array of meal objects)
 - `compare.py` → `data/report.json` (inventory diff object)
 - `pairing.py` → `data/pairing_suggestions.json` (object with a `suggestions` array)
+- `public_json.py <file>` → `site/plan.json` and `site/pairing_suggestions.json`, the public copies of the `data/` files with no `location` key. `thisweek.py` and `today.py` read these copies.
+- `generate_digest.py` → `data/digest.json` and `data/digest.html`. They hold the bottle location and must not go to `site/`.
 - `page_data.py` → `site/cellar.json` with keys: `held`, `due`, `changes`
 - `insights_data.py BOTTLES_TSV INVENTORY_TSV` → `site/insights.json` with keys `schema`, `today`, `start`, `opening`, `stats`, `types`, `grape`, `history`, `regions`, `flow`, `drunk`, `windows`, `producers`. An inventory with no rows gives `{"schema": 1, "empty": true}`. A Bottles export with no rows and an inventory with rows fails. The output holds no wine name, location, bin, price or store. Read the docstring of the script for the full keys.
 - `generate_notes.py` → augments `data/plan.json` in place (adds `note` field to wines)
