@@ -94,7 +94,6 @@ An invented example, with the lists cut short:
 
 import argparse
 import calendar
-import csv
 import json
 import math
 import sys
@@ -105,7 +104,13 @@ from pathlib import Path
 
 import settings
 from parse_inventory import float_or_none, int_or_none
-from wine_utils import TYPE_TO_BADGE
+from wine_utils import (
+    TYPE_TO_BADGE,
+    MalformedRowError,
+    MissingColumnError,
+    Row,
+    read_export,
+)
 
 SCHEMA = 1
 
@@ -146,48 +151,9 @@ TOP_PRODUCERS = 5
 # The years after this one that have a window bucket of their own.
 WINDOW_YEARS = 9
 
-Row = dict[str, str | None]
-
-
-class MissingColumnError(ValueError):
-    """An export does not have a column that the page needs."""
-
-
-class MalformedRowError(ValueError):
-    """A row does not have one cell for each column of the header."""
-
 
 class InvalidDateError(ValueError):
     """A date in the bottles export is not blank and not a usable M/D/YYYY date."""
-
-
-def read_export(path: str | Path, columns: tuple[str, ...]) -> list[Row]:
-    """Return the rows of a CellarTracker export. A zero-byte file has none.
-
-    Raises MissingColumnError when the header does not have all the columns, and
-    MalformedRowError when a row does not have one cell for each column.
-    """
-    with open(path, encoding="latin-1", newline="") as f:
-        # A quote is part of a name. As a CSV quote, it could join rows and columns.
-        reader = csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE)
-        if reader.fieldnames is None:
-            return []
-        missing = [c for c in columns if c not in reader.fieldnames]
-        if missing:
-            raise MissingColumnError(
-                f"{Path(path).name} has no column: {', '.join(missing)}"
-            )
-        rows = list(reader)
-    # A tab or a line break in a cell moves text to another column, and the
-    # public file could then hold a wine name or a note. A long row has a None
-    # key, and a short row has a None value.
-    bad = sum(None in row or None in row.values() for row in rows)
-    if bad:
-        raise MalformedRowError(
-            f"{Path(path).name} has rows with a wrong number of cells."
-            f" Number of rows: {bad}"
-        )
-    return rows
 
 
 def _text(row: Row, column: str) -> str:

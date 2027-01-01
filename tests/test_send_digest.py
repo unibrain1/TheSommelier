@@ -224,7 +224,7 @@ class TestSendEmail:
 
 @pytest.fixture
 def digest_dirs(tmp_path, monkeypatch):
-    """A digest for 'today' in SITE_DIR, and an empty DATA_DIR."""
+    """A digest for 'today' in DATA_DIR, and an empty SITE_DIR."""
     data, site = tmp_path / "data", tmp_path / "site"
     data.mkdir()
     site.mkdir()
@@ -232,8 +232,8 @@ def digest_dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("SITE_DIR", str(site))
     monkeypatch.setattr("send_digest._today_local", lambda: "2026-04-18")
     digest = {"date": "2026-04-18", "has_content": True, "wine": None, "tonight": None}
-    (site / "digest.json").write_text(json.dumps(digest), encoding="utf-8")
-    (site / "digest.html").write_text("<html>body</html>", encoding="utf-8")
+    (data / "digest.json").write_text(json.dumps(digest), encoding="utf-8")
+    (data / "digest.html").write_text("<html>body</html>", encoding="utf-8")
     monkeypatch.setattr("sys.argv", ["send_digest.py"])
     return data, site
 
@@ -458,8 +458,8 @@ class TestMain:
     def test_main_truncated_digest_json_exits_1_without_traceback(
         self, digest_dirs, monkeypatch, smtp, capsys
     ):
-        _, site = digest_dirs
-        (site / "digest.json").write_text('{"date": "2026-04-18", "has_', "utf-8")
+        data, _ = digest_dirs
+        (data / "digest.json").write_text('{"date": "2026-04-18", "has_', "utf-8")
         set_creds(monkeypatch)
         with pytest.raises(SystemExit) as exc:
             send_digest.main()

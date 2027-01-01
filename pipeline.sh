@@ -74,6 +74,14 @@ trap ping_on_failure EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 
+# --- OLD PUBLIC DIGEST ---
+# An earlier version wrote the digest, which holds bottle locations, to the
+# public folder. This runs before the settings check, so a sync that fails
+# there or later removes it too.
+OLD_SITE_DIR=$(python3 scripts/settings.py get site_dir)
+rm -f "${OLD_SITE_DIR}/digest.json" "${OLD_SITE_DIR}/digest.html" \
+  "${OLD_SITE_DIR}/digest.json.tmp" "${OLD_SITE_DIR}/digest.html.tmp"
+
 # --- SETTINGS ---
 log "==> Checking settings..."
 # The settings check writes its warnings and errors to stderr. Keep that text,
@@ -93,11 +101,13 @@ done <<< "${SETTINGS_ERR}"
 DATA_DIR=$(python3 scripts/settings.py get data_dir)
 SITE_DIR=$(python3 scripts/settings.py get site_dir)
 mkdir -p "${DATA_DIR}" "${SITE_DIR}"
-# A run that was killed in the cellar.json or insights.json step, publish_ha_json, run_status.py
-# or generate_digest.py leaves a temporary file here.
-rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.* \
+# A run that was killed in the publish step, the cellar.json or insights.json step,
+# publish_ha_json or run_status.py leaves a temporary file in SITE_DIR. One
+# killed in generate_digest.py leaves it in DATA_DIR.
+rm -f "${SITE_DIR}"/.plan.json.* "${SITE_DIR}"/.pairing_suggestions.json.* \
+  "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.* \
   "${SITE_DIR}"/.cellar.json.* "${SITE_DIR}"/.insights.json.* \
-  "${SITE_DIR}/digest.json.tmp" "${SITE_DIR}/digest.html.tmp"
+  "${DATA_DIR}/digest.json.tmp" "${DATA_DIR}/digest.html.tmp"
 
 # --- FETCH (scripted) ---
 CURL_TIMEOUTS=(--connect-timeout 15 --max-time 300)
@@ -317,14 +327,39 @@ if [[ ${MENU_ON} -eq 1 ]]; then
 fi
 
 # --- PUBLISH atomically (site always has the plan of a complete run) ---
+# The public copy has no bottle location. Both copies are made before either is
+# published, and plan.json is published last. So a failed copy stops the run,
+# and the old published plan stays.
+PLAN_TMP=""
+PAIRING_TMP=""
+# $1 = file name.
+publish_failed() {
+  rm -f "${PLAN_TMP}" "${PAIRING_TMP}"
+  log_err "Cannot make the public copy of $1"
+  log_err "ERROR: Publish failed"
+  exit 1
+}
+# $1 = file name in DATA_DIR, $2 = temporary file in SITE_DIR.
+stage_public() {
+  python3 scripts/public_json.py "${DATA_DIR}/$1" > "$2" && chmod 644 "$2"
+}
+
 STEP="publish"
 log "==> Publishing to ${SITE_DIR}..."
+if ! PLAN_TMP=$(mktemp "${SITE_DIR}/.plan.json.XXXXXX") \
+  || ! stage_public plan.json "${PLAN_TMP}"; then
+  publish_failed plan.json
+fi
+if [[ ${MENU_ON} -eq 1 ]]; then
+  if ! PAIRING_TMP=$(mktemp "${SITE_DIR}/.pairing_suggestions.json.XXXXXX") \
+    || ! stage_public pairing_suggestions.json "${PAIRING_TMP}" \
+    || ! mv -f "${PAIRING_TMP}" "${SITE_DIR}/pairing_suggestions.json"; then
+    publish_failed pairing_suggestions.json
+  fi
+fi
 # container_health.py reads the mtime of the published plan.json as the time of
 # the last complete run. Do not use cp -p or touch -r: they keep the old mtime.
-cp "${DATA_DIR}/plan.json" "${SITE_DIR}/plan.json"
-if [[ ${MENU_ON} -eq 1 ]]; then
-  cp "${DATA_DIR}/pairing_suggestions.json" "${SITE_DIR}/pairing_suggestions.json"
-fi
+mv -f "${PLAN_TMP}" "${SITE_DIR}/plan.json" || publish_failed plan.json
 cp "${DATA_DIR}/report.json" "${SITE_DIR}/report.json"
 # Without cellar.json, a page shows a dash or says that the data is not available.
 # An old file would show wrong counts next to the new plan, so a failure removes it.
@@ -375,8 +410,9 @@ publish_ha_json() {
 STEP="home assistant"
 if python3 scripts/settings.py enabled home_assistant; then
   log "==> Generating Home Assistant JSON..."
-  publish_ha_json thisweek.py "${DATA_DIR}/plan.json" thisweek.json
-  publish_ha_json today.py "${DATA_DIR}/pairing_suggestions.json" today.json
+  # The inputs are the public copies, so the output has no bottle location.
+  publish_ha_json thisweek.py "${SITE_DIR}/plan.json" thisweek.json
+  publish_ha_json today.py "${SITE_DIR}/pairing_suggestions.json" today.json
 else
   # A copy from an earlier run would look current to a sensor that still polls.
   rm -f "${SITE_DIR}/thisweek.json" "${SITE_DIR}/today.json"

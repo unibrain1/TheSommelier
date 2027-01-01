@@ -3,14 +3,20 @@
 
 Input:  inventory.tsv (tab-delimited, one row per physical bottle)
 Output: inventory.json to stdout — array of unique wines with quantities.
+        A missing iWine, Vintage or Wine column, or a row with more or fewer cells than the header,
+        gives no output and exit 1.
 """
 
-import csv
 import json
 import sys
 from pathlib import Path
 
-from wine_utils import PRO_SCORE_FIELDS
+from wine_utils import (
+    PRO_SCORE_FIELDS,
+    MalformedRowError,
+    MissingColumnError,
+    read_export,
+)
 
 KEEP_FIELDS = [
     "iWine",
@@ -65,9 +71,11 @@ def float_or_none(val: str | None) -> float | None:
 
 
 def parse_inventory(tsv_path: str | Path) -> list[dict]:
-    with open(tsv_path, encoding="latin-1") as f:
-        reader = csv.DictReader(f, delimiter="\t")
-        rows = list(reader)
+    """Return the unique wines of an inventory export, with their quantities.
+
+    Raises MissingColumnError or MalformedRowError, as read_export does.
+    """
+    rows = read_export(tsv_path, ("iWine", "Vintage", "Wine"))
 
     # Group by (iWine, Vintage) to count bottles
     def key_fn(r):
@@ -107,6 +115,9 @@ if __name__ == "__main__":
         print("Usage: parse_inventory.py <inventory.tsv>", file=sys.stderr)
         sys.exit(2)
     tsv = sys.argv[1]
-    wines = parse_inventory(tsv)
+    try:
+        wines = parse_inventory(tsv)
+    except (MissingColumnError, MalformedRowError) as e:
+        sys.exit(f"ERROR: {e}")
     json.dump(wines, sys.stdout, indent=2, ensure_ascii=False)
     print()  # trailing newline

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Generate a morning digest for tonight's wine and menu pairings.
 
-Reads plan.json and pairing_suggestions.json from the site folder
-(SITE_DIR). Produces digest.json (structured) and digest.html (branded
-email) in the same folder.
+Reads plan.json and pairing_suggestions.json from the data folder
+(DATA_DIR). Produces digest.json (structured) and digest.html (branded
+email) in the same folder. The digest shows bottle locations, so no digest
+file goes to the public site folder.
 
 Only generates content when there's a menu entry for today — this is
 a "go pull this wine" reminder, not a daily newsletter.
@@ -317,9 +318,9 @@ def format_digest_html(digest: dict, logo_src: str = "") -> str:
 def main() -> None:
     force = "--force" in sys.argv
 
-    site_dir = settings.site_dir()
-    plan_path = site_dir / "plan.json"
-    pairing_path = site_dir / "pairing_suggestions.json"
+    data_dir = settings.data_dir()
+    plan_path = data_dir / "plan.json"
+    pairing_path = data_dir / "pairing_suggestions.json"
 
     if not plan_path.exists():
         print(f"ERROR: {plan_path} not found", file=sys.stderr)
@@ -337,8 +338,8 @@ def main() -> None:
     logo_src = _logo_src(Path(__file__).resolve().parent.parent / "site")
     digest_html = format_digest_html(digest, logo_src=logo_src)
 
-    json_path = site_dir / "digest.json"
-    html_path = site_dir / "digest.html"
+    json_path = data_dir / "digest.json"
+    html_path = data_dir / "digest.html"
     # digest.json goes last: send_digest.py reads it as the sign that today's
     # digest is ready. A temp file plus replace() means a crash never leaves a
     # cut-off file. with_suffix() would give both files the same temp name.

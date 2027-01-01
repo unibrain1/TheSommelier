@@ -75,6 +75,9 @@ external services and publishes a static web page.
 - New JavaScript goes in a `.js` file. A page has no inline `<script>` block
   and no `on*=` handler attribute. The one exception is the script in
   `status.html`.
+- No file in `SITE_DIR` holds a bottle location or bin. A `location` key, or a
+  Location or Bin value, in one is a finding. `plan.json` and
+  `pairing_suggestions.json` go there only through `scripts/public_json.py`.
 - `cellar.json` is public. It holds wine names, counts, years and plan weeks.
   A location, value, price or setting in it is a finding.
 - `insights.json` is public. It holds counts, the total estimated value,

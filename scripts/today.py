@@ -11,6 +11,7 @@ on, a missing file is an error.
 """
 
 import argparse
+import io
 import json
 import sys
 from datetime import date
@@ -25,6 +26,9 @@ def main() -> None:
     )
     parser.add_argument("pairing_json", help="Path to pairing_suggestions.json")
     args = parser.parse_args()
+    # The input holds raw UTF-8, so the locale must not set the output encoding.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
 
     today_str = date.today().isoformat()
     pairing_path = Path(args.pairing_json)
@@ -32,7 +36,7 @@ def main() -> None:
     if not pairing_path.exists() and not settings.feature("menu").on:
         suggestions = []
     else:
-        data = json.loads(pairing_path.read_text())
+        data = json.loads(pairing_path.read_text(encoding="utf-8"))
         suggestions = data.get("suggestions", [])
 
     for entry in suggestions:

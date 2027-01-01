@@ -435,7 +435,8 @@ class TestMainWithoutPairingFile:
         )
         plan = {"allWeeks": [_week(monday.strftime("%b %-d, %Y"))]}
         (tmp_path / "plan.json").write_text(json.dumps(plan))
-        monkeypatch.setenv("SITE_DIR", str(tmp_path))
+        monkeypatch.setenv("DATA_DIR", str(tmp_path))
+        monkeypatch.setenv("SITE_DIR", str(tmp_path / "site"))
         monkeypatch.setattr("sys.argv", ["generate_digest.py"])
         return tmp_path
 
@@ -503,7 +504,8 @@ class TestMainAtomicWrite:
         monday = date.today() - timedelta(days=date.today().weekday())
         plan = {"allWeeks": [_week(monday.strftime("%b %-d, %Y"))]}
         (tmp_path / "plan.json").write_text(json.dumps(plan))
-        monkeypatch.setenv("SITE_DIR", str(tmp_path))
+        monkeypatch.setenv("DATA_DIR", str(tmp_path))
+        monkeypatch.setenv("SITE_DIR", str(tmp_path / "site"))
         monkeypatch.setattr("sys.argv", ["generate_digest.py"])
         monkeypatch.delenv("GOOGLE_CALENDAR_ICS_URL", raising=False)
         return tmp_path

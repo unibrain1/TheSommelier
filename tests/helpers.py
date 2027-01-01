@@ -259,7 +259,11 @@ def bottle_row(
     }
 
 
-def build_ics(today: date | None = None) -> str:
+def build_ics(
+    today: date | None = None,
+    meal_today: str = "Grilled Steak with Roasted Potatoes",
+    description_today: str = "Ribeye, rosemary, red wine jus",
+) -> str:
     """Return an ICS calendar with two meals this week.
 
     The events start at 20:00 UTC (midday in Pacific time), so the Pacific
@@ -267,7 +271,7 @@ def build_ics(today: date | None = None) -> str:
     """
     day = today or datetime.now(LOCAL_TZ).date()
     events = [
-        (day, "Grilled Steak with Roasted Potatoes", "Ribeye, rosemary, red wine jus"),
+        (day, meal_today, description_today),
         (
             day + timedelta(days=1),
             "Lemon Chicken Piccata",

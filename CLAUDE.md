@@ -44,6 +44,7 @@ Production runs the published image on the owner's homelab server, from the Home
 - The optional `holidays.yaml` and `evolution_tracks.yaml` files hold personal data. Git ignores them.
 - `CELLAR_HISTORY_START` is an optional setting for the Cellar Insights history start (`YYYY-MM-DD`). Set it on the server, not in the repo.
 - `insights.json` is public. It holds no wine name, location, bin, price or store. `scripts/insights_data.py` gets the type badge from `TYPE_TO_BADGE`. Do not copy it.
+- No file in `SITE_DIR` holds a bottle location or bin. `plan.json` and `pairing_suggestions.json` go there only through `scripts/public_json.py`.
 
 ## Deployment Gotchas
 
