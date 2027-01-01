@@ -40,6 +40,8 @@ docs/plans/
 
 # Generated site artifacts
 site/plan.json
+site/cellar.json
+site/insights.json
 site/pairing_suggestions.json
 site/report.json
 site/thisweek.json

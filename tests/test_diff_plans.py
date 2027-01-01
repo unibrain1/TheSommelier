@@ -1,16 +1,21 @@
 """Unit tests for diff_plans() in scripts/generate_plan.py.
 
-diff_plans() compares two allWeeks lists and returns changelog entries using
-pure set-difference logic:
+diff_plans() compares two allWeeks lists and returns changelog entries. It
+compares the dates of each wine, or the week numbers of weeks with no date:
   - Old weeks not in new  → "removed" entries
   - New weeks not in old  → "added" entries
   - Common weeks          → no entry (no "adjusted" type)
+  - Past weeks not in new → no entry, unless an added week makes it a move
 
 The "adjusted" change type is retired. This test suite covers the retired
 behavior as regression anchors as well as the new set-difference behavior.
 """
 
-from generate_plan import diff_plans
+from datetime import date, timedelta
+
+import pytest
+
+from generate_plan import diff_plans, format_date
 
 
 # ---------------------------------------------------------------------------
@@ -19,7 +24,7 @@ from generate_plan import diff_plans
 
 
 def week(vintage: str, name: str, week_number: int) -> dict:
-    """Minimal week dict — only the three keys diff_plans() cares about."""
+    """A week with no date, so diff_plans() compares it by week number."""
     return {"vintage": vintage, "name": name, "week": week_number}
 
 
@@ -471,3 +476,103 @@ class TestDiffPlansOutputShape:
     def test_return_type_is_list(self):
         result = diff_plans([_chateau(5)], [_chateau(10)])
         assert isinstance(result, list)
+
+
+# ---------------------------------------------------------------------------
+# TestDiffPlansDates — weeks with a date are compared by date
+# ---------------------------------------------------------------------------
+
+MONDAY = date(2030, 1, 7)
+
+
+def dated_plan(start: date, names: list[str]) -> list[dict]:
+    """A plan with one wine a week from *start*, numbered from 1."""
+    return [
+        {
+            **week("2019", name, i + 1),
+            "date": format_date(start + timedelta(weeks=i)),
+        }
+        for i, name in enumerate(names)
+    ]
+
+
+def _records(changes: list[dict]) -> list[tuple[str, int, str]]:
+    return [(c["type"], c["week"], c["description"]) for c in changes]
+
+
+class TestDiffPlansDates:
+    """Each Monday moves every week number, but not the dates."""
+
+    NEXT = MONDAY + timedelta(weeks=1)
+
+    def test_monday_shift_gives_no_change(self):
+        # Week 1 ("A") is over, and each other wine keeps its date.
+        old = dated_plan(MONDAY, ["A", "B", "C", "D"])
+        new = dated_plan(self.NEXT, ["B", "C", "D"])
+
+        assert diff_plans(old, new) == []
+
+    def test_new_final_week_gives_one_added(self):
+        old = dated_plan(MONDAY, ["A", "B", "C"])
+        new = dated_plan(self.NEXT, ["B", "C", "E"])
+
+        assert _records(diff_plans(old, new)) == [("added", 3, "2019 E added")]
+
+    def test_same_week_number_on_another_date_is_a_change(self):
+        # "B" stays in week 2, but week 2 is now one week later.
+        old = dated_plan(MONDAY, ["A", "B", "C"])
+        new = dated_plan(self.NEXT, ["C", "B"])
+
+        assert _records(diff_plans(old, new)) == [
+            ("removed", 2, "2019 B removed"),
+            ("added", 2, "2019 B added"),
+            ("removed", 3, "2019 C removed"),
+            ("added", 1, "2019 C added"),
+        ]
+
+    def test_past_bottle_that_was_not_drunk_is_a_move(self):
+        old = dated_plan(MONDAY, ["A", "B", "C"])
+        new = dated_plan(self.NEXT, ["B", "C", "A"])
+
+        assert _records(diff_plans(old, new)) == [
+            ("removed", 1, "2019 A removed"),
+            ("added", 3, "2019 A added"),
+        ]
+
+    def test_added_week_matches_a_future_removal_before_a_past_one(self):
+        # One "A" was drunk in week 1. The other "A" stayed in week 3, so its date moved.
+        old = dated_plan(MONDAY, ["A", "B", "A", "C"])
+        new = dated_plan(self.NEXT, ["B", "C", "A"])
+
+        assert _records(diff_plans(old, new))[:2] == [
+            ("removed", 3, "2019 A removed"),
+            ("added", 3, "2019 A added"),
+        ]
+
+    def test_one_addition_keeps_only_the_latest_past_removal(self):
+        old = dated_plan(MONDAY, ["A", "A", "B"])
+        new = dated_plan(MONDAY + timedelta(weeks=2), ["B", "A"])
+
+        assert _records(diff_plans(old, new)) == [
+            ("removed", 2, "2019 A removed"),
+            ("added", 2, "2019 A added"),
+        ]
+
+    def test_removal_in_the_first_week_of_the_new_plan_is_reported(self):
+        old = dated_plan(MONDAY, ["A", "B"])
+        new = dated_plan(MONDAY, ["C", "B"])
+
+        assert _records(diff_plans(old, new)) == [
+            ("removed", 1, "2019 A removed"),
+            ("added", 1, "2019 C added"),
+        ]
+
+    @pytest.mark.parametrize("bad", ["", "soon", None, 7])
+    def test_week_with_no_valid_date_uses_the_week_number(self, bad):
+        old = [{**_chateau(5), "date": bad}, {**_reserve(6), "date": bad}]
+        new = [{**_chateau(5), "date": bad}, {**_reserve(9), "date": bad}]
+
+        assert [(c["type"], c["week"]) for c in diff_plans(old, new)] == [
+            ("removed", 6),
+            ("added", 9),
+        ]

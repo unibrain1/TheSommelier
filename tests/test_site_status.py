@@ -1,4 +1,4 @@
-"""Static checks of site/status.html and its link in site/index.html.
+"""Static checks of site/status.html and its link in the footer of the other pages.
 
 These checks read the page source, and the "Status page" section of docs/operations.md.
 The behavior of the fetch, the run age and the "Old" badge is in test_site_status_js.py,
@@ -12,7 +12,7 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 STATUS = REPO / "site" / "status.html"
-INDEX = REPO / "site" / "index.html"
+PAGES = ("index.html", "plan.html", "picklist.html", "due.html", "insights.html")
 OPERATIONS_DOC = REPO / "docs" / "operations.md"
 
 RESULTS = ("ok", "warning", "failed", "off", "not run")
@@ -120,12 +120,27 @@ def test_the_badge_class_comes_from_a_fixed_map():
         assert re.fullmatch(r"'[a-z -]*'( \+ resultClass\(value\))?", line), line
 
 
-def test_index_links_to_the_status_page_as_a_tab():
-    text = INDEX.read_text(encoding="utf-8")
-    tabs = text[text.index('<div class="year-tabs">') :]
-    tabs = tabs[: tabs.index("</div>")]
+@pytest.mark.parametrize("page", PAGES)
+def test_the_footer_of_each_page_links_to_the_status_page(page):
+    text = (REPO / "site" / page).read_text(encoding="utf-8")
+    footer = text[text.index("<footer>") : text.index("</footer>")]
 
-    assert re.search(r'<a href="status\.html" class="year-tab"[^>]*>Status</a>', tabs)
+    assert '<a href="status.html">Status</a>' in footer
+    assert text.count("status.html") == 1
+
+
+def test_the_status_page_links_back_to_home():
+    text = STATUS.read_text(encoding="utf-8")
+
+    assert '<a href="index.html" class="back-link">&larr; Back to home</a>' in text
+
+
+def test_the_late_rule_comes_from_common_js():
+    script = _script(STATUS)
+
+    assert '<script src="common.js"></script>' in STATUS.read_text(encoding="utf-8")
+    for name in ("isOld", "parseTime", "showVersion"):
+        assert f"function {name}(" not in script, name
 
 
 def _status_doc() -> str:

@@ -1,10 +1,106 @@
-# Optional features
+# Pages and features
 
-What each optional feature does, and how to turn it on.
+What each page shows, what each optional feature does, and how to turn it on.
 
 [Back to the README](../README.md)
 
-Each section tells what the feature does and how to turn it on. The flag rules and the secret rule are in [Configuration](configuration.md). Its [table](configuration.md#environment-variables) lists the keys that you set, with the default and the kind. To run the container from day to day, see [Operations](operations.md).
+## Pages
+
+| Page | File | Content | How to open it |
+| --- | --- | --- | --- |
+| Home | `index.html` | Four tiles, this week and next week | The **Home** link |
+| Plan | `plan.html` | The 52 weeks and What Changed | The **Plan** link |
+| Due soon | `due.html` | Wines with a drinking window that ends soon | The **Due soon** tile |
+| Pick List | `picklist.html` | The bottles to pull | The **Pick List** link or the **To pull** tile |
+| Insights | `insights.html` | The cellar over time, the value and the drinking windows | The **Insights** tab |
+| Status | `status.html` | The result of the last sync | The **Status** link in the footer |
+
+The header of Home, Plan, Due soon, Pick List and Insights shows the time of the last plan update. It shows **Old** when the last run failed or is late. See [the Old mark](operations.md#the-old-mark).
+
+### Home
+
+Home has four tiles:
+
+| Tile | Count | Link |
+| --- | --- | --- |
+| **To pull** | The bottles on the Pick List for this week and next week | Pick List |
+| **In cellar** | The bottles that you hold | None |
+| **Due soon** | The bottles with a drinking window that ends in one of the next two calendar years | Due soon |
+| **Changes** | The wines that entered or left the plan in the last 7 days | What Changed on Plan |
+
+A window that ends this year or earlier does not count as due soon. A wine with no drinking window in CellarTracker does not count either. A wine that only moves to another week does not count as a change. A wine whose planned week passed does not count as a wine that left the plan.
+
+Below the tiles are **This week** and **Next week**. A week starts on Monday. Each card shows the data that the plan has for the bottle:
+
+- The week number and the date
+- The type, the wine and the appellation
+- The drinking window and the score
+- The occasion, urgent and evolution marks
+- The tasting note
+
+With the menu feature on, a card also has one row for each meal of that week. The row shows the pairing and its confidence. Home dims the meals of past days.
+
+### Plan
+
+Plan lists the 52 weeks, one row for each week. The filters are **All**, **Urgent**, **Red**, **White**, **Rosé** and **Sparkling**.
+
+**What Changed** is below the list. It shows the wines that entered or left the plan in the last 7 days. It also shows the change history of the last 90 days.
+
+### Due soon
+
+Due soon lists each wine that the **Due soon** tile counts. Each wine shows:
+
+- The number of bottles
+- The year that its drinking window ends
+- Each plan week that uses it
+
+The mark **Not in the plan** shows that no week uses the wine. The mark **N more not in the plan** shows that you have more bottles than planned weeks.
+
+### Pick List
+
+The Pick List starts with this week and next week. You can also show 4 weeks, 8 weeks or all weeks. It lists the planned bottle of each week. With the menu feature on, it also lists the bottles that The Sommelier suggests. A suggestion for a past meal is not on the list.
+
+The page keeps your ticks only until you close or reload it.
+
+### Insights
+
+Insights shows what the cellar holds and how it changed. Each sync makes `insights.json` from the inventory and the CellarTracker `Table=Bottles` export. JavaScript in the browser draws the charts from this file. The top of the page shows these counts:
+
+- The bottles that you hold, and the bottles not yet delivered
+- The estimated value, with the number of bottles that have a value
+- The bottles drunk in the last 12 months
+- The bottles with a drinking window that ends in the next two years
+
+The sections below the counts are:
+
+- **The life of the cellar**: the bottles held on the start date, at each month end and today
+- **Your grape**: the most common grape, as a share of all bottles
+- **Over time**: the bottles held, by type and by region
+- **When to drink them**: the bottles, by the last year of their drinking window
+- **Regions**: the bottles held now, by region
+- **What came in, what went out**: the bottles bought and removed, by year
+- **What you drank**: the bottles drunk, by year and type
+- **Top producers**: the five producers with the most bottles
+- **Seasons**: the bottles drunk, by month
+
+The history starts on the date in `CELLAR_HISTORY_START`. The bottles held that day count as opening stock, not as purchases. With no setting, the history starts at the first purchase. See [Configuration](configuration.md#environment-variables).
+
+With no data, the page says so. The sync did not make `insights.json`. See [Cellar Insights](operations.md#cellar-insights).
+
+### When the menu feature is off
+
+- Home shows the two week cards with no meal rows.
+- The Pick List and the **To pull** tile have the planned bottles only.
+
+### Public data
+
+The site has no login. The pages read `cellar.json`, so each visitor can read that file, as with `plan.json`. It holds wine names, bottle counts, years and plan weeks. It holds no location, value, price or setting.
+
+The Insights page reads `insights.json`, which each visitor can also read. It holds counts, the total estimated value, and the names of grapes, regions and producers. It holds no wine name, location, bin, price or store.
+
+## Optional features
+
+Each section below tells what a feature does and how to turn it on. The flag rules and the secret rule are in [Configuration](configuration.md). Its [table](configuration.md#environment-variables) lists the keys that you set, with the default and the kind. To run the container from day to day, see [Operations](operations.md).
 
 ## Menu pairing
 
@@ -16,7 +112,7 @@ If the key is not set, or its value is not valid, the feature is off. The sync l
 
 When the feature is off:
 
-- The sync makes no pairings. The site shows 0 pairings.
+- The sync makes no pairings. Home shows no meal rows.
 - With Home Assistant on, `today.json` has `"meal": null`. With Home Assistant off, the sync removes `today.json`.
 - The sync removes the old `pairing_suggestions.json` from the site. If the site had one, the sync logs a warning.
 - The morning digest has nothing to send.
@@ -89,4 +185,4 @@ For the check settings, the ping text and the digest pings, see [Alerts](operati
 
 ## Status page
 
-The site has a **Status** tab (`status.html`). It shows how the last sync went, and which features are on. The site has no login, so each visitor can see this page. See [Status page](operations.md#status-page).
+The footer of each other page has a link to the Status page (`status.html`). It shows how the last sync went, and which features are on. The site has no login, so each visitor can see this page. See [Status page](operations.md#status-page).

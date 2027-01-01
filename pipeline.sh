@@ -93,9 +93,10 @@ done <<< "${SETTINGS_ERR}"
 DATA_DIR=$(python3 scripts/settings.py get data_dir)
 SITE_DIR=$(python3 scripts/settings.py get site_dir)
 mkdir -p "${DATA_DIR}" "${SITE_DIR}"
-# A run that was killed in publish_ha_json, run_status.py or generate_digest.py
-# leaves a temporary file here.
+# A run that was killed in the cellar.json or insights.json step, publish_ha_json, run_status.py
+# or generate_digest.py leaves a temporary file here.
 rm -f "${SITE_DIR}"/.thisweek.json.* "${SITE_DIR}"/.today.json.* "${SITE_DIR}"/.status.json.* \
+  "${SITE_DIR}"/.cellar.json.* "${SITE_DIR}"/.insights.json.* \
   "${SITE_DIR}/digest.json.tmp" "${SITE_DIR}/digest.html.tmp"
 
 # --- FETCH (scripted) ---
@@ -118,7 +119,17 @@ ct_fetch() {
   # the host, not the query, so no secret goes into the log.
   printf 'url = "https://www.cellartracker.com/xlquery.asp"\nget\ndata = "Format=tab"\ndata = "Table=%s"\n%sdata-urlencode = %s\ndata-urlencode = %s\n' \
     "$1" "${extra}" "$(curl_quote "User=${USERNAME}")" "$(curl_quote "Password=${PASSWORD}")" \
-    | curl -sSf "${CURL_TIMEOUTS[@]}" -K - -o "$2"
+    | curl -sSf "${CURL_TIMEOUTS[@]}" -K - -o "$2" || return
+  # CellarTracker rejects a login with HTTP 200, so -f does not catch it. A
+  # real export starts with a tab-separated header, and a note in it can quote
+  # this text. LC_ALL=C because the exports are latin-1.
+  if LC_ALL=C grep -q 'not logged into CellarTracker' "$2" && ! head -n 1 "$2" | LC_ALL=C grep -q $'\t'; then
+    # The message goes first, so a failed rm cannot hide the cause.
+    log_err "ERROR: CellarTracker rejected the login — check USERNAME and PASSWORD"
+    # A later step must not read the page as data.
+    rm -f "$2"
+    return 1
+  fi
 }
 
 STEP="fetch"
@@ -142,6 +153,11 @@ PID_FOOD=$!
 ct_fetch Consumed "${DATA_DIR}/consumed.tsv" &
 PID_CONSUMED=$!
 
+# The publish step uses this file only when it is from this run.
+rm -f "${DATA_DIR}/bottles.tsv"
+ct_fetch Bottles "${DATA_DIR}/bottles.tsv" &
+PID_BOTTLES=$!
+
 if [[ ${MENU_ON} -eq 1 ]]; then
   # The URL is a secret, so it goes on stdin too. globoff: curl must not read
   # {} or [] in the URL as a glob.
@@ -163,6 +179,11 @@ wait $PID_CT || { log_err "ERROR: CellarTracker inventory fetch failed"; exit 1;
 wait $PID_NOTES || warn "CellarTracker notes fetch failed — continuing without notes"
 wait $PID_FOOD || warn "CellarTracker food tags fetch failed — continuing without food tags"
 wait $PID_CONSUMED || warn "CellarTracker consumed fetch failed — continuing without consumed data"
+wait $PID_BOTTLES || {
+  # A download that stopped can leave a partial file.
+  rm -f "${DATA_DIR}/bottles.tsv"
+  warn "CellarTracker bottles fetch failed — continuing without Cellar Insights data"
+}
 if [[ ${MENU_ON} -eq 1 ]]; then
   wait "$PID_CAL" || { mark menu failed; log_err "ERROR: Google Calendar fetch failed — check GOOGLE_CALENDAR_ICS_URL"; exit 1; }
 fi
@@ -305,6 +326,31 @@ if [[ ${MENU_ON} -eq 1 ]]; then
   cp "${DATA_DIR}/pairing_suggestions.json" "${SITE_DIR}/pairing_suggestions.json"
 fi
 cp "${DATA_DIR}/report.json" "${SITE_DIR}/report.json"
+# Without cellar.json, a page shows a dash or says that the data is not available.
+# An old file would show wrong counts next to the new plan, so a failure removes it.
+CELLAR_TMP=$(mktemp "${SITE_DIR}/.cellar.json.XXXXXX")
+if python3 scripts/page_data.py "${DATA_DIR}/inventory.json" "${DATA_DIR}/plan.json" > "${CELLAR_TMP}"; then
+  # mktemp creates mode 0600, and the web server user must read the file.
+  chmod 644 "${CELLAR_TMP}"
+  mv -f "${CELLAR_TMP}" "${SITE_DIR}/cellar.json"
+else
+  rm -f "${CELLAR_TMP}" "${SITE_DIR}/cellar.json"
+  warn "Cellar page data failed — removed cellar.json"
+fi
+# A failed fetch removes bottles.tsv and warns there, so this step adds no
+# warning for a missing file.
+if [[ -f "${DATA_DIR}/bottles.tsv" ]]; then
+  INSIGHTS_TMP=$(mktemp "${SITE_DIR}/.insights.json.XXXXXX")
+  if python3 scripts/insights_data.py "${DATA_DIR}/bottles.tsv" "${DATA_DIR}/inventory.tsv" > "${INSIGHTS_TMP}"; then
+    chmod 644 "${INSIGHTS_TMP}"
+    mv -f "${INSIGHTS_TMP}" "${SITE_DIR}/insights.json"
+  else
+    rm -f "${INSIGHTS_TMP}" "${SITE_DIR}/insights.json"
+    warn "Cellar Insights data failed — removed insights.json"
+  fi
+else
+  rm -f "${SITE_DIR}/insights.json"
+fi
 
 # --- HOME ASSISTANT JSON (Home Assistant pulls it with a REST sensor) ---
 # A script that fails must not leave an empty or partial file at the public URL.

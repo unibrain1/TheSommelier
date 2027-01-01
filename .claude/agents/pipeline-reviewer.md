@@ -13,14 +13,16 @@ You are a specialized reviewer for The Sommelier's data pipeline. Your job is to
 
 For any script that produces JSON output, verify:
 
-- `generate_plan.py` → `data/plan.json` with keys: `allWeeks` (52 entries), `quarterInfo`, `changelog`
+- `generate_plan.py` → `data/plan.json` with keys: `allWeeks` (52 entries), `quarterInfo`, `changelog`, `changelogHistory`
 - `parse_inventory.py` → `data/inventory.json` (array of wine objects)
 - `parse_menu.py` → `data/menu.json` (array of meal objects)
 - `compare.py` → `data/report.json` (inventory diff object)
 - `pairing.py` → `data/pairing_suggestions.json` (object with a `suggestions` array)
+- `page_data.py` → `site/cellar.json` with keys: `held`, `due`, `changes`
+- `insights_data.py BOTTLES_TSV INVENTORY_TSV` → `site/insights.json` with keys `schema`, `today`, `start`, `opening`, `stats`, `types`, `grape`, `history`, `regions`, `flow`, `drunk`, `windows`, `producers`. An inventory with no rows gives `{"schema": 1, "empty": true}`. A Bottles export with no rows and an inventory with rows fails. The output holds no wine name, location, bin, price or store. Read the docstring of the script for the full keys.
 - `generate_notes.py` → augments `data/plan.json` in place (adds `note` field to wines)
 
-Check that changes don't break the expected JSON schema that `site/index.html` consumes.
+Check that changes don't break the expected JSON schema that the site scripts (`site/*.js`) and `page_data.py` read.
 
 ### Pipeline Order
 
