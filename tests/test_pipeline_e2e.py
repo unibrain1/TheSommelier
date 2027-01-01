@@ -2031,9 +2031,19 @@ LOCATION_CANARIES = ("ZZLOC", "ZZBIN")
 
 
 def _write_canary_inventory(path: Path) -> None:
-    """Write the fixture inventory with a unique location and bin in each row."""
+    """Write the fixture inventory with a unique location and bin in each row.
+
+    The rose is past its peak. With no holidays, week 1 then never gets a wine
+    that is a full match for steak, on any run date.
+    """
+    past = {"EndConsume": str(date.today().year - 1)}
     rows = [
-        {**row, "Location": f"ZZLOC{i}-{n}", "Bin": f"ZZBIN{i}-{n}"}
+        {
+            **row,
+            **(past if row["Wine"] == "Test Rose" else {}),
+            "Location": f"ZZLOC{i}-{n}",
+            "Bin": f"ZZBIN{i}-{n}",
+        }
         for i, row in enumerate(inventory_rows())
         for n in range(BOTTLE_COPIES)
     ]
@@ -2052,12 +2062,15 @@ def _keys(value: object) -> set[str]:
 def test_no_public_file_holds_a_bottle_location(harness):
     """The site has no login, so no file in the site folder has a location."""
     _write_canary_inventory(harness.fixtures / "inventory.tsv")
-    # Steak and fish in one meal: no one wine is a full match, so the pairing
-    # step suggests another bottle, which has a location of its own.
+    # For a steak meal the pairing step then suggests a second bottle, which has a
+    # location of its own. A holiday could give week 1 a different wine.
+    (harness.app / "config" / "holidays.yaml").write_text(
+        "holidays: []\n", encoding="utf-8"
+    )
     (harness.fixtures / "menu.ics").write_text(
         build_ics(
-            meal_today="Ribeye Steak and Grilled Fish",
-            description_today="Ribeye steak, grilled fish",
+            meal_today="Ribeye Steak with Roasted Potatoes",
+            description_today="Ribeye steak, roasted potatoes",
         ),
         encoding="utf-8",
     )
@@ -2100,6 +2113,8 @@ def test_no_public_file_holds_a_bottle_location(harness):
         if p.get("suggested_bottle")
     ]
     assert suggested, "the meal gave no suggested bottle"
+    # Else the planned wine's location would satisfy the check of both.
+    assert suggested[0] != planned, "the suggested bottle is the planned wine"
     html = (data / "digest.html").read_text(encoding="utf-8")
     for location in (planned, suggested[0]):
         assert "ZZLOC" in location and "ZZBIN" in location

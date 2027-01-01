@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import types
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -378,3 +379,27 @@ def test_path_cli_without_arguments_exits_2_with_usage(tmp_path, script, args):
     assert "Usage" in result.stderr
     assert "Traceback" not in result.stderr
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("script", ["thisweek.py", "today.py"])
+def test_home_assistant_scripts_read_utf8_in_any_locale(tmp_path, script):
+    """The public copies hold raw UTF-8, so the locale must not set the encoding."""
+    today = date.today().isoformat()
+    entry = {"date": today, "name": "Rosé"}
+    data = {"suggestions": [entry]} if script == "today.py" else [entry]
+    source = tmp_path / "in.json"
+    source.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / script), str(source)],
+        capture_output=True,
+        env={
+            **os.environ,
+            "LC_ALL": "en_US.US-ASCII",
+            "PYTHONUTF8": "0",
+            "PYTHONCOERCECLOCALE": "0",
+        },
+    )
+
+    assert result.returncode == 0, result.stderr.decode()
+    assert json.loads(result.stdout)["name"] == "Rosé"

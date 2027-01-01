@@ -7,6 +7,7 @@ Output: the matching allWeeks entry as JSON to stdout.
 """
 
 import argparse
+import io
 import json
 import sys
 from pathlib import Path
@@ -20,8 +21,11 @@ def main() -> None:
     )
     parser.add_argument("plan_json", help="Path to plan.json")
     args = parser.parse_args()
+    # The input holds raw UTF-8, so the locale must not set the output encoding.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
 
-    plan_data = json.loads(Path(args.plan_json).read_text())
+    plan_data = json.loads(Path(args.plan_json).read_text(encoding="utf-8"))
     all_weeks: list[dict] = (
         plan_data.get("allWeeks", plan_data)
         if isinstance(plan_data, dict)
